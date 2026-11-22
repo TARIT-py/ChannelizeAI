@@ -54,7 +54,7 @@ function providerError({ status, code, message, reason }, timedOut) {
     return new GatewayError(504, 'GEMINI_TIMEOUT', 'Gemini took too long to respond. Try again.');
   }
   if (status === 429 || code === 'RESOURCE_EXHAUSTED') {
-    return new GatewayError(429, 'GEMINI_RATE_LIMIT', 'Gemini rejected the request because of a quota or rate limit. Check your quota or try again later.');
+    return new GatewayError(429, 'GEMINI_RATE_LIMIT', 'Gemini’s quota or rate limit was reached. Wait and retry this stage, or check the Gemini project’s quota if this continues.');
   }
   if (status === 401 || code === 'UNAUTHENTICATED' || /API_KEY_(INVALID|EXPIRED|SERVICE_BLOCKED)|API key not valid/i.test(`${reason ?? ''} ${message ?? ''}`)) {
     return new GatewayError(503, 'GEMINI_CREDENTIALS', 'Gemini rejected the server API key. Check that the key in .env is valid and active.');
@@ -117,8 +117,8 @@ async function generateWithRetry(client, request, stage, apiKey, { onRetry, sign
         }
 
         const delayMs = Math.round(retryDelays[attempt] * (0.9 + Math.random() * 0.2));
-        const retry = { attempt: attempt + 1, maxRetries: retryDelays.length, delayMs };
-        console.warn('Gemini API retry scheduled', { stage, httpStatus: lastStatus, ...retry });
+        const retry = { attempt: attempt + 1, maxRetries: retryDelays.length, delayMs, httpStatus: lastStatus };
+        console.warn('Gemini API retry scheduled', { stage, ...retry });
         onRetry?.(retry);
         await wait(delayMs, undefined, { signal: abortSignal });
       }

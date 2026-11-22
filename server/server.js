@@ -25,6 +25,22 @@ const generate = createGenerator(
 
 app.disable('x-powered-by');
 
+const liveReload = process.argv.includes('--live-reload') && process.env.NODE_ENV !== 'production';
+app.use((_request, response, next) => {
+  response.set({
+    'Referrer-Policy': 'no-referrer',
+    'X-Content-Type-Options': 'nosniff',
+  });
+  if (!liveReload) {
+    response.set('Content-Security-Policy', [
+      "default-src 'self'", "script-src 'self'", "style-src 'self'",
+      "img-src 'self' https: http: data:", "object-src 'none'",
+      "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
+    ].join('; '));
+  }
+  next();
+});
+
 api.get('/health', (_request, response) => {
   response.json({ status: 'ok' });
 });
@@ -85,7 +101,6 @@ api.use((_request, response) => {
 
 app.use('/api', api);
 const publicDirectory = fileURLToPath(new URL('../public', import.meta.url));
-const liveReload = process.argv.includes('--live-reload') && process.env.NODE_ENV !== 'production';
 if (liveReload) addLiveReload(app, publicDirectory);
 app.use(express.static(publicDirectory));
 app.use((_request, response) => {

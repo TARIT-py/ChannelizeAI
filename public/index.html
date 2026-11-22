@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="An editorial workspace for planning and writing blog articles.">
   <title>Writing workspace · DraftForge AI</title>
+  <script src="/theme.js"></script>
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
@@ -161,14 +162,14 @@
             </header>
             <div class="document-controls">
               <div class="editor-modes" role="group" aria-label="Article mode">
-                <button type="button" data-editor-mode="preview" aria-controls="article-preview" aria-pressed="true">Preview</button>
-                <button type="button" data-editor-mode="edit" aria-controls="rich-editor-panel" aria-pressed="false">Edit</button>
-                <button type="button" data-editor-mode="markdown" aria-controls="markdown-panel" aria-pressed="false">Markdown</button>
+                <button type="button" data-editor-mode="preview" aria-controls="article-preview" aria-pressed="true" disabled>Preview</button>
+                <button type="button" data-editor-mode="edit" aria-controls="rich-editor-panel" aria-pressed="false" disabled>Edit</button>
+                <button type="button" data-editor-mode="markdown" aria-controls="markdown-panel" aria-pressed="false" disabled>Markdown</button>
               </div>
               <button class="button secondary" type="button" id="revise-paragraph" hidden>Revise paragraph</button>
             </div>
 
-            <article class="document-surface article-prose" id="article-preview" aria-label="Article preview" tabindex="0"></article>
+            <article class="document-surface article-prose" id="article-preview" aria-label="Article preview" tabindex="0"><p class="document-placeholder">Loading article editor…</p></article>
             <div class="document-surface rich-surface" id="rich-editor-panel" hidden>
               <div class="format-bar" id="format-bar" role="group" aria-label="Text formatting">
                 <label class="visually-hidden" for="block-style">Paragraph style</label>
@@ -199,6 +200,7 @@
                 <div class="editor-actions" id="export-actions" hidden>
                   <button class="button secondary" type="button" id="copy" aria-label="Copy Markdown" disabled>Copy</button>
                   <button class="button secondary" type="button" id="download" disabled>Download Markdown</button>
+                  <button class="button secondary" type="button" id="print-article-button" disabled>Print / Save PDF</button>
                 </div>
                 <button class="button primary" type="button" id="save" disabled>Save Draft</button>
               </div>
@@ -317,7 +319,7 @@
       <h2 id="settings-heading">Settings</h2>
       <form method="dialog"><button class="button secondary">Close</button></form>
     </header>
-    <p>Set the writing preferences for new blogs in this browser.</p>
+    <p>Settings are saved in this browser.</p>
     <form id="settings-form">
       <div class="field-row">
         <div class="field">
@@ -329,9 +331,18 @@
           <select name="wordCount" id="default-count"></select>
         </div>
       </div>
+      <div class="field">
+        <label for="theme-setting">Appearance</label>
+        <select name="theme" id="theme-setting">
+          <option value="system">System default</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+      </div>
       <button class="button primary" type="submit">Save Settings</button>
       <p id="settings-status" class="feedback" role="status"></p>
     </form>
   </dialog>
+  <article class="article-prose" id="print-article" aria-hidden="true"></article>
 </body>
 </html>

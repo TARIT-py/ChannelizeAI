@@ -6,3 +6,5 @@ dist/
 build/
 .DS_Store
 public/vendor/editor.js
+playwright-report/
+test-results/

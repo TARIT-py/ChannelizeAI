@@ -86,8 +86,8 @@ export function createArticleEditor(source) {
         'Mod-z': undo, 'Mod-Shift-z': redo, 'Mod-y': redo,
         'Mod-b': commands.bold, 'Mod-i': commands.italic,
         Enter: splitListItem(nodes.list_item),
-        Tab: sinkListItem(nodes.list_item),
-        'Shift-Tab': liftListItem(nodes.list_item),
+        'Alt-ArrowRight': sinkListItem(nodes.list_item),
+        'Alt-ArrowLeft': liftListItem(nodes.list_item),
       }),
       keymap(baseKeymap),
     ];
@@ -304,6 +304,9 @@ export function createArticleEditor(source) {
     reset() {
       richSource = undefined;
       setMode('preview');
+    },
+    renderDocument(target) {
+      target.replaceChildren(serializer.serializeFragment(parseSource().content));
     },
     wordCount() {
       return plainText(parseSource()).match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;

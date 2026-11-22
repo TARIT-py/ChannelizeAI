@@ -4,12 +4,13 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run build:editor && playwright test",
     "dev": "nodemon --watch server --ext js,mjs,cjs,json server/server.js --live-reload",
     "start": "node server/server.js",
     "build:editor": "esbuild scripts/editor-dependencies.js --bundle --format=esm --minify --outfile=public/vendor/editor.js",
     "predev": "npm run build:editor",
-    "prestart": "npm run build:editor"
+    "prestart": "npm run build:editor",
+    "test:live": "node --test tests/live/gemini.test.js"
   },
   "keywords": [],
   "author": "",
@@ -30,6 +31,7 @@
     "prosemirror-view": "^1.43.0"
   },
   "devDependencies": {
-    "nodemon": "^3.1.14"
+    "@playwright/test": "1.65.1",
+    "nodemon": "3.1.11"
   }
 }

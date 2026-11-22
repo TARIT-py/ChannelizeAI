@@ -1,13 +1,13 @@
-import { createArticleEditor } from './article-editor.js';
-import { connectParagraphRevision } from './paragraph-revision.js';
 import { createProjectLibrary } from './project-library.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('blog-form');
 const topic = get('topic');
 const article = get('article');
-const editor = createArticleEditor(article);
-const resetRevision = connectParagraphRevision(editor);
+let editor;
+let editorLoading;
+let articleReadOnly = false;
+let resetRevision;
 for (const button of document.querySelectorAll('[data-close-dialog]')) {
   button.addEventListener('click', () => button.closest('dialog').close());
 }
@@ -22,7 +22,7 @@ const tabs = [...document.querySelectorAll('[role="tab"]')];
 const menu = document.querySelector('.menu-toggle');
 const settingsDialog = get('settings-dialog');
 const settingsForm = get('settings-form');
-const defaults = { tone: 'Professional', wordCount: '1000' };
+const defaults = { tone: 'Professional', wordCount: '1000', theme: 'system' };
 const wordNumber = new Intl.NumberFormat(document.documentElement.lang);
 const settingsKey = 'draftforge.settings.v1';
 
@@ -50,6 +50,37 @@ function feedback(element, message, isError = false) {
   }
 }
 
+function openMarkdownFallback() {
+  get('article-preview').hidden = true;
+  get('markdown-panel').hidden = false;
+  const feedback = get('editor-feedback');
+  feedback.textContent = 'The rich editor could not load. You can still edit, save, and export Markdown.';
+  feedback.hidden = false;
+  for (const button of document.querySelectorAll('[data-editor-mode]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.editorMode === 'markdown'));
+  }
+}
+
+function loadEditor() {
+  if (editorLoading) return editorLoading;
+  editorLoading = Promise.all([import('./article-editor.js'), import('./paragraph-revision.js')])
+    .then(([articleModule, revisionModule]) => {
+      editor = articleModule.createArticleEditor(article);
+      resetRevision = revisionModule.connectParagraphRevision(editor);
+      editor.setReadOnly(articleReadOnly);
+      for (const button of document.querySelectorAll('[data-editor-mode]')) button.disabled = false;
+      updateActions();
+    })
+    .catch(() => openMarkdownFallback());
+  return editorLoading;
+}
+
+function lockArticle(value) {
+  articleReadOnly = value;
+  article.readOnly = value;
+  editor?.setReadOnly(value);
+}
+
 function selectTab(selected, focus = false) {
   for (const tab of tabs) {
     const active = tab === selected;
@@ -64,6 +95,7 @@ function selectTab(selected, focus = false) {
   if (toolbar.parentElement !== actions) actions.append(toolbar);
   footer.hidden = final;
   get('export-actions').hidden = !final;
+  if (final) void loadEditor();
   if (focus) selected.focus();
 }
 
@@ -107,27 +139,33 @@ function readProject() {
 
 function updateActions() {
   const hasArticle = Boolean(article.value.trim());
-  const words = editor.wordCount();
+  const words = editor ? editor.wordCount() : article.value.trim().match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
   const target = Number(get('word-count').value) || Number(defaults.wordCount);
   const minutes = Math.ceil(words / 225);
   get('article-word-count').textContent = `${wordNumber.format(words)} / ${wordNumber.format(target)} words`;
   get('article-reading-time').textContent = `${wordNumber.format(minutes)} min read`;
-  const dirty = savedSnapshot !== JSON.stringify(readProject());
+  const dirty = hasProjectChanges();
   get('article-save-state').textContent = dirty ? 'Unsaved changes' : activeDraft ? 'Saved locally' : 'No draft saved';
-  editor.sync();
+  editor?.sync();
   get('copy').disabled = !hasArticle;
   get('download').disabled = !hasArticle;
+  get('print-article-button').disabled = !hasArticle || !editor;
   get('save').disabled = !topic.value.trim() && !hasArticle;
 }
 
+function hasProjectChanges() {
+  const current = readProject();
+  return !savedSnapshot || Object.keys(current).some((key) => current[key] !== savedSnapshot[key]);
+}
+
 function allowProjectChange() {
-  return savedSnapshot === JSON.stringify(readProject()) ||
+  return !hasProjectChanges() ||
     window.confirm('Discard unsaved changes and switch projects?');
 }
 
 function showProject(project = null, focus = true) {
   pendingRequest?.abort();
-  resetRevision();
+  resetRevision?.();
   activeDraft = project;
   showProjectTitle(project);
   failedStage = null;
@@ -139,12 +177,12 @@ function showProject(project = null, focus = true) {
     if (field) field.value = value;
   }
   article.value = project?.markdown ?? '';
-  editor.reset();
+  editor?.reset();
   researchBrief = project?.researchBrief ?? null;
   outline = project?.outline ?? null;
   generatedArticle = Boolean(project?.generatedArticle && article.value.trim());
   renderWorkflow();
-  savedSnapshot = JSON.stringify(readProject());
+  savedSnapshot = readProject();
   form.append(generationFeedback);
   let message = 'Review each stage, or generate the full blog in one pass.';
   if (generatedArticle) message = 'Completed draft reopened. Ready to edit or export.';
@@ -200,7 +238,7 @@ get('save').addEventListener('click', () => {
       project = projectLibrary.save({ ...content, title }, null);
     }
     activeDraft = project;
-    savedSnapshot = JSON.stringify(readProject());
+    savedSnapshot = readProject();
     projectLibrary.refresh();
     updateActions();
     feedback(draftStatus, 'Draft saved in this browser.');
@@ -215,7 +253,9 @@ get('copy').addEventListener('click', async () => {
     feedback(draftStatus, 'Article copied to clipboard.');
   } catch {
     feedback(draftStatus, 'Clipboard access is unavailable. Select and copy the article manually.', true);
-    editor.setMode('markdown');
+    await loadEditor();
+    if (editor) editor.setMode('markdown');
+    else openMarkdownFallback();
     article.focus();
     article.select();
   }
@@ -234,18 +274,45 @@ get('download').addEventListener('click', () => {
   feedback(draftStatus, 'Markdown download started.');
 });
 
-for (const name of Object.keys(defaults)) {
+get('print-article-button').addEventListener('click', () => {
+  if (!editor || !article.value.trim() || document.body.classList.contains('printing-article')) return;
+  const printable = get('print-article');
+  const previousTitle = document.title;
+  editor.renderDocument(printable);
+  document.title = activeDraft ? projectLibrary.titleOf(activeDraft) : topic.value.trim() || 'DraftForge Article';
+  document.body.classList.add('printing-article');
+
+  const cleanup = () => {
+    document.body.classList.remove('printing-article');
+    printable.replaceChildren();
+    document.title = previousTitle;
+  };
+  window.addEventListener('afterprint', cleanup, { once: true });
+  try {
+    window.print();
+  } catch {
+    window.removeEventListener('afterprint', cleanup);
+    cleanup();
+    feedback(draftStatus, 'Could not open the print dialog.', true);
+  }
+});
+
+for (const name of ['tone', 'wordCount']) {
   const field = settingsForm.elements.namedItem(name);
   field.replaceChildren(...Array.from(form.elements.namedItem(name).options, (option) => option.cloneNode(true)));
 }
 
 get('open-settings').addEventListener('click', () => {
-  for (const [name, value] of Object.entries(preferences)) {
-    settingsForm.elements.namedItem(name).value = value;
+  for (const name of Object.keys(defaults)) {
+    const select = settingsForm.elements.namedItem(name);
+    const value = preferences[name];
+    select.value = Array.from(select.options).some((option) => option.value === value) ? value : defaults[name];
   }
   feedback(get('settings-status'), '');
   settingsDialog.showModal();
 });
+
+settingsDialog.addEventListener('close', () => get('open-settings').focus({ preventScroll: true }));
 
 settingsForm.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -254,7 +321,8 @@ settingsForm.addEventListener('submit', (event) => {
   try {
     localStorage.setItem(settingsKey, JSON.stringify(updated));
     preferences = updated;
-    feedback(get('settings-status'), 'Defaults saved for new blogs.');
+    window.dispatchEvent(new Event('draftforge:theme-change'));
+    feedback(get('settings-status'), 'Settings saved in this browser.');
   } catch {
     feedback(get('settings-status'), 'Could not save settings to browser storage.', true);
   }
@@ -483,7 +551,8 @@ async function readStageResponse(response, name) {
         buffer = buffer.slice(newline + 1);
         if (event.type === 'retry') {
           const seconds = Math.round(event.delayMs / 1000);
-          feedback(generationStatus, `${name}: Gemini is temporarily unavailable or rate limited. Retry ${event.attempt} of ${event.maxRetries} in about ${seconds} seconds…`);
+          const reason = event.httpStatus === 429 ? 'Gemini rate limit reached' : 'Gemini is temporarily unavailable';
+          feedback(generationStatus, `${name}: ${reason}. Retry ${event.attempt} of ${event.maxRetries} in about ${seconds} seconds…`);
           generationFeedback.dataset.state = 'busy';
         } else if (event.type === 'error') {
           throw new Error(event.error);
@@ -498,7 +567,9 @@ async function readStageResponse(response, name) {
 }
 
 async function requestStage(stage, input, signal) {
-  const { key, stage: indicator, busy, name } = generationStages[stage];
+  const { key, stage: indicator, busy, name, tab } = generationStages[stage];
+  const panel = get(get(tab).getAttribute('aria-controls'));
+  panel.setAttribute('aria-busy', 'true');
   get(indicator).setAttribute('aria-current', 'step');
   feedback(generationStatus, busy);
   generationFeedback.dataset.state = 'busy';
@@ -526,6 +597,7 @@ async function requestStage(stage, input, signal) {
     return result;
   } finally {
     get(indicator).removeAttribute('aria-current');
+    panel.removeAttribute('aria-busy');
   }
 }
 
@@ -546,7 +618,7 @@ async function runWorkflow(stages, button) {
   statusHost.append(generationFeedback);
   for (const control of controls) control.disabled = true;
   spinner.hidden = false;
-  editor.setReadOnly(stages.includes('generate'));
+  lockArticle(stages.includes('generate'));
 
   let current;
   try {
@@ -595,7 +667,7 @@ async function runWorkflow(stages, button) {
     pendingRequest = null;
     for (const control of controls) control.disabled = false;
     spinner.hidden = true;
-    editor.setReadOnly(false);
+    lockArticle(false);
     renderProgress();
     if (!retryButton.hidden && generationFeedback.dataset.state === 'failed' &&
         (document.activeElement === button || document.activeElement === document.body)) retryButton.focus();
