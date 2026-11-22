@@ -14,6 +14,7 @@ const draftsDialog = get('drafts-dialog');
 const settingsDialog = get('settings-dialog');
 const settingsForm = get('settings-form');
 const defaults = { tone: 'Professional', wordCount: '1000' };
+const wordNumber = new Intl.NumberFormat(document.documentElement.lang);
 const draftsKey = 'draftforge.drafts.v1';
 const settingsKey = 'draftforge.settings.v1';
 
@@ -47,6 +48,7 @@ function selectTab(selected, focus = false) {
     tab.tabIndex = active ? 0 : -1;
     get(tab.getAttribute('aria-controls')).hidden = !active;
   }
+  get('export-actions').hidden = selected.id !== 'final-tab';
   if (focus) selected.focus();
 }
 
@@ -89,7 +91,11 @@ function readProject() {
 }
 
 function updateActions() {
-  const hasArticle = Boolean(article.value.trim());
+  const content = article.value.trim();
+  const hasArticle = Boolean(content);
+  const words = hasArticle ? content.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length : 0;
+  const target = Number(get('word-count').value) || Number(defaults.wordCount);
+  get('article-word-count').textContent = `${wordNumber.format(words)} / ${wordNumber.format(target)} words`;
   get('copy').disabled = !hasArticle;
   get('download').disabled = !hasArticle;
   get('save').disabled = !topic.value.trim() && !hasArticle;
@@ -118,7 +124,15 @@ function showProject(project = null, focus = true) {
   renderWorkflow();
   savedSnapshot = JSON.stringify(readProject());
   form.append(generationFeedback);
-  feedback(generationStatus, researchBrief ? 'Research brief ready to review.' : 'Generate a full blog or start with a research brief for review.');
+  let message = 'Review each stage, or generate the full blog in one pass.';
+  if (generatedArticle) message = 'Completed draft reopened. Ready to edit or export.';
+  else if (article.value.trim()) message = 'Draft article reopened. Ready to edit or export.';
+  else if (outline) message = 'Outline ready. Review it before generating the article.';
+  else if (researchBrief) message = 'Research brief ready to review.';
+  if (article.value.trim()) get('final-panel').append(generationFeedback);
+  else if (outline) get('outline-panel').append(generationFeedback);
+  else if (researchBrief) get('brief-panel').append(generationFeedback);
+  feedback(generationStatus, message);
   feedback(draftStatus, project ? 'Saved draft opened.' : 'Drafts are saved in this browser.');
   selectTab(get(project?.markdown ? 'final-tab' : outline ? 'outline-tab' : 'brief-tab'));
   updateActions();
@@ -300,15 +314,23 @@ function renderWorkflow() {
     if (data) render(container);
   }
 
-  const stages = [
+  renderProgress();
+}
+
+function renderProgress() {
+  const labels = { pending: 'Pending', active: 'In progress', complete: 'Complete', failed: 'Failed' };
+  const failedIndicator = generationStages[failedStage]?.stage;
+  for (const [id, complete] of [
     ['research-stage', researchBrief], ['outline-stage', outline],
     ['writing-stage', generatedArticle], ['draft-stage', generatedArticle],
-  ];
-  for (const [id, complete] of stages) {
-    const stage = get(id);
-    stage.classList.toggle('complete', Boolean(complete));
-    stage.querySelector('.stage-status')?.remove();
-    if (complete) appendText(stage, 'span', ' complete').className = 'stage-status';
+  ]) {
+    const step = get(id);
+    let state = complete ? 'complete' : 'pending';
+    if (step.hasAttribute('aria-current')) state = 'active';
+    else if (id === failedIndicator && generationStatus.dataset.error === 'true') state = 'failed';
+    step.dataset.state = state;
+    step.classList.toggle('complete', state === 'complete');
+    step.querySelector('.step-state').textContent = labels[state];
   }
 }
 
@@ -347,6 +369,7 @@ async function requestStage(stage, input, signal) {
   const { key, stage: indicator, busy, name } = generationStages[stage];
   get(indicator).setAttribute('aria-current', 'step');
   feedback(generationStatus, busy);
+  renderProgress();
 
   try {
     const response = await fetch(`/api/${stage}`, {
@@ -385,7 +408,8 @@ async function runWorkflow(stages, button) {
   retryButton.hidden = button !== retryButton;
   const controls = [generate, retryButton, ...Object.values(generationStages).map((entry) => entry.button)];
   const spinner = button.querySelector('.spinner');
-  const statusHost = button === retryButton ? generationFeedback.parentElement : button.parentElement;
+  const statusHost = button === retryButton ? generationFeedback.parentElement :
+    button.form ?? button.parentElement;
   statusHost.append(generationFeedback);
   for (const control of controls) control.disabled = true;
   spinner.hidden = false;
@@ -435,8 +459,11 @@ async function runWorkflow(stages, button) {
     for (const control of controls) control.disabled = false;
     spinner.hidden = true;
     article.readOnly = false;
+    renderProgress();
   }
 }
+
+get('word-count').addEventListener('change', updateActions);
 
 form.addEventListener('input', (event) => {
   if (event.target === topic) topic.setCustomValidity('');
@@ -458,6 +485,7 @@ form.addEventListener('input', (event) => {
     feedback(generationStatus, 'Writing settings changed. Run generation again to use the new settings.');
   }
   updateActions();
+  renderProgress();
 });
 
 article.addEventListener('input', () => {

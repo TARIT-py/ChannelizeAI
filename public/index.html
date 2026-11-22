@@ -30,15 +30,15 @@
 
     <main id="main" tabindex="-1">
       <header class="intro">
-        <h1>Turn your ideas into<br class="heading-break"> compelling blogs.</h1>
-        <p>Research, structure and write with AI.</p>
+        <h1>Writing workspace</h1>
+        <p>Build a research brief, shape an outline, and write your article.</p>
       </header>
 
       <div class="workspace">
         <section class="card brief-card" aria-labelledby="brief-heading">
           <header class="card-header">
             <h2 id="brief-heading">Blog brief</h2>
-            <p>Give your article a direction.</p>
+            <p>Set the topic and add any material you want to work from.</p>
           </header>
           <form id="blog-form">
             <div class="field">
@@ -75,16 +75,18 @@
               <label for="research">Research material <span class="optional">Optional</span></label>
               <textarea id="research" name="researchMaterial" maxlength="32000" rows="4" placeholder="Paste notes, excerpts, or source links"></textarea>
             </div>
-            <button class="button primary generate" id="generate" type="submit">
-              <span class="spinner" aria-hidden="true" hidden></span>
-              <span>Generate Blog</span>
-            </button>
-            <button class="button secondary research-only" id="research-only" type="submit">
-              <span class="spinner" aria-hidden="true" hidden></span>
-              <span>Generate Research Brief</span>
-            </button>
+            <div class="brief-actions">
+              <button class="button primary research-only" id="research-only" type="submit">
+                <span class="spinner" aria-hidden="true" hidden></span>
+                <span>Generate Research Brief</span>
+              </button>
+              <button class="button secondary generate" id="generate" type="submit">
+                <span class="spinner" aria-hidden="true" hidden></span>
+                <span>Generate Blog</span>
+              </button>
+            </div>
             <div id="generation-feedback">
-              <p id="generation-status" class="feedback" role="status">Generate a full blog or start with a research brief for review.</p>
+              <p id="generation-status" class="feedback" role="status">Review each stage, or generate the full blog in one pass.</p>
               <button class="button secondary stage-action" id="retry-generation" type="button" hidden>
                 <span class="spinner" aria-hidden="true" hidden></span>
                 <span id="retry-generation-label">Retry Generation</span>
@@ -97,10 +99,26 @@
           <header class="card-header">
             <h2 id="output-heading">Output workspace</h2>
             <ol class="workflow" aria-label="Generation progress">
-              <li id="research-stage"><span aria-hidden="true"></span>Research</li>
-              <li id="outline-stage"><span aria-hidden="true"></span>Outline</li>
-              <li id="writing-stage"><span aria-hidden="true"></span>Writing</li>
-              <li id="draft-stage"><span aria-hidden="true"></span>Final Draft</li>
+              <li id="research-stage" data-state="pending">
+                <span class="step-marker" aria-hidden="true"></span>
+                <span class="step-label">Research</span>
+                <span class="step-state">Pending</span>
+              </li>
+              <li id="outline-stage" data-state="pending">
+                <span class="step-marker" aria-hidden="true"></span>
+                <span class="step-label">Outline</span>
+                <span class="step-state">Pending</span>
+              </li>
+              <li id="writing-stage" data-state="pending">
+                <span class="step-marker" aria-hidden="true"></span>
+                <span class="step-label">Writing</span>
+                <span class="step-state">Pending</span>
+              </li>
+              <li id="draft-stage" data-state="pending">
+                <span class="step-marker" aria-hidden="true"></span>
+                <span class="step-label">Final Draft</span>
+                <span class="step-state">Pending</span>
+              </li>
             </ol>
           </header>
           <div class="tabs" role="tablist" aria-label="Blog outputs">
@@ -131,16 +149,21 @@
             </button>
           </section>
           <section class="output-panel editor" id="final-panel" role="tabpanel" aria-labelledby="final-tab" hidden>
-            <label for="article">Article Markdown</label>
-            <textarea id="article" rows="12" placeholder="Write or paste your article here."></textarea>
-            <div class="editor-actions">
-              <button class="button secondary" type="button" id="copy" disabled>Copy</button>
-              <button class="button secondary" type="button" id="download" disabled>Download Markdown</button>
+            <div class="editor-header">
+              <label for="article">Article Markdown</label>
+              <p class="word-count" id="article-word-count">0 / 1,000 words</p>
             </div>
+            <textarea id="article" rows="14" placeholder="Write or paste your article here." aria-describedby="article-word-count"></textarea>
           </section>
           <footer class="output-footer">
+            <div class="workspace-actions">
+              <div class="editor-actions" id="export-actions" hidden>
+                <button class="button secondary" type="button" id="copy" disabled>Copy</button>
+                <button class="button secondary" type="button" id="download" disabled>Download Markdown</button>
+              </div>
+              <button class="button primary" type="button" id="save" disabled>Save Draft</button>
+            </div>
             <p id="draft-status" class="feedback" role="status">Drafts are saved in this browser.</p>
-            <button class="button secondary" type="button" id="save" disabled>Save Draft</button>
           </footer>
         </section>
       </div>
