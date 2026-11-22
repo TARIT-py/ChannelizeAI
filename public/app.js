@@ -5,6 +5,7 @@ const article = get('article');
 const generate = get('generate');
 const generationStatus = get('generation-status');
 const generationFeedback = get('generation-feedback');
+const outputFeedback = get('output-feedback');
 const retryButton = get('retry-generation');
 let failedStage;
 const draftStatus = get('draft-status');
@@ -39,6 +40,9 @@ let generatedArticle = false;
 function feedback(element, message, isError = false) {
   element.textContent = message;
   element.dataset.error = String(isError);
+  if (element === generationStatus) {
+    generationFeedback.dataset.state = isError ? 'failed' : '';
+  }
 }
 
 function selectTab(selected, focus = false) {
@@ -129,10 +133,9 @@ function showProject(project = null, focus = true) {
   else if (article.value.trim()) message = 'Draft article reopened. Ready to edit or export.';
   else if (outline) message = 'Outline ready. Review it before generating the article.';
   else if (researchBrief) message = 'Research brief ready to review.';
-  if (article.value.trim()) get('final-panel').append(generationFeedback);
-  else if (outline) get('outline-panel').append(generationFeedback);
-  else if (researchBrief) get('brief-panel').append(generationFeedback);
+  if (article.value.trim() || outline || researchBrief) outputFeedback.append(generationFeedback);
   feedback(generationStatus, message);
+  if (article.value.trim() || outline || researchBrief) generationFeedback.dataset.state = 'complete';
   feedback(draftStatus, project ? 'Saved draft opened.' : 'Drafts are saved in this browser.');
   selectTab(get(project?.markdown ? 'final-tab' : outline ? 'outline-tab' : 'brief-tab'));
   updateActions();
@@ -263,55 +266,160 @@ function appendPoints(container, items) {
   container.append(list);
 }
 
+function reviewNavigation(container, label) {
+  const navigation = document.createElement('nav');
+  navigation.className = 'review-navigation';
+  navigation.setAttribute('aria-label', label);
+  const list = document.createElement('ul');
+  navigation.append(list);
+  container.append(navigation);
+  return list;
+}
+
+function addReviewLink(list, label, target) {
+  const item = document.createElement('li');
+  const link = appendText(item, 'a', label);
+  link.href = `#${target.id}`;
+  link.addEventListener('click', (event) => {
+    event.preventDefault();
+    const section = target.closest('details');
+    if (section) section.open = true;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: 'start' });
+  });
+  list.append(item);
+}
+
+function reviewSection(container, list, id, title, open = false) {
+  const details = document.createElement('details');
+  details.className = 'review-section';
+  details.open = open;
+  const summary = document.createElement('summary');
+  summary.id = id;
+  appendText(summary, 'h4', title);
+  details.append(summary);
+
+  const content = document.createElement('div');
+  content.className = 'review-section-content';
+  details.append(content);
+  container.append(details);
+  addReviewLink(list, title, summary);
+  return content;
+}
+
+function reviewPoints(container, title, points, emptyMessage = 'None identified.') {
+  appendText(container, 'h5', title);
+  if (points.length) appendPoints(container, points);
+  else appendText(container, 'p', emptyMessage).className = 'review-note';
+}
+
+function suppliedLinks(material) {
+  const links = new Set();
+  for (const match of material.matchAll(/https?:\/\/[^\s<>"\x60]+/gi)) {
+    let text = match[0].replace(/[.,;!?]+$/, '');
+    while (text.endsWith(')') && text.split(')').length > text.split('(').length) {
+      text = text.slice(0, -1);
+    }
+
+    try {
+      const url = new URL(text);
+      if (!url.username && !url.password) links.add(url.href);
+    } catch {
+      // The original pasted text remains available even when a link is malformed.
+    }
+  }
+  return links;
+}
+
 function renderBrief(container) {
-  appendText(container, 'h3', 'Supplied research');
-  if (researchBrief.suppliedFindings.length) {
-    appendText(container, 'p', 'Summary of your material.');
-    appendPoints(container, researchBrief.suppliedFindings);
-  } else {
-    appendText(container, 'p', 'No findings were extracted from supplied material.');
+  appendText(container, 'h3', 'Research brief review');
+  appendText(container, 'p', 'Review the supplied material and the AI’s interpretation before approving the outline.').className = 'review-note';
+  const navigation = reviewNavigation(container, 'Research brief sections');
+
+  const supplied = reviewSection(container, navigation, 'brief-supplied', 'Supplied research', true);
+  const material = get('research').value.trim();
+  appendText(supplied, 'p', material
+    ? 'Material you provided. The findings below were summarized by AI.'
+    : 'No research material was supplied.').className = 'review-note';
+  reviewPoints(supplied, 'Key findings from your material', researchBrief.suppliedFindings, 'No findings were extracted.');
+
+  const links = suppliedLinks(material);
+  if (links.size) {
+    appendText(supplied, 'h5', 'Links you supplied');
+    appendText(supplied, 'p', 'These links were provided as text. Their contents were not retrieved or verified.').className = 'review-note';
+    const list = document.createElement('ul');
+    for (const url of links) {
+      const item = document.createElement('li');
+      const link = appendText(item, 'a', url);
+      link.href = url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      link.setAttribute('aria-label', `${url} (opens in a new tab)`);
+      list.append(item);
+    }
+    supplied.append(list);
   }
-  appendText(container, 'h3', 'AI-generated analysis and suggestions');
-  appendText(container, 'p', 'This material has not been independently verified.');
-  appendText(container, 'h4', 'Topic overview');
-  appendText(container, 'p', researchBrief.overview);
-  for (const [key, label] of Object.entries({
-    keyConcepts: 'Key concepts',
-    arguments: 'Important arguments',
-    supportingInformation: 'Potential supporting information',
-    researchGaps: 'Research gaps',
-    suggestedSources: 'Source types and leads to investigate',
-  })) {
-    appendText(container, 'h4', label);
-    if (researchBrief[key].length) appendPoints(container, researchBrief[key]);
-    else appendText(container, 'p', 'None identified.');
+  if (material) {
+    const original = document.createElement('details');
+    original.className = 'original-material';
+    appendText(original, 'summary', 'View original material');
+    appendText(original, 'p', material);
+    supplied.append(original);
   }
+
+  const analysis = reviewSection(container, navigation, 'brief-analysis', 'AI interpretation', true);
+  appendText(analysis, 'p', 'AI-generated analysis. Its claims have not been independently verified.').className = 'review-note';
+  appendText(analysis, 'h5', 'Topic overview');
+  appendText(analysis, 'p', researchBrief.overview);
+  reviewPoints(analysis, 'Key concepts', researchBrief.keyConcepts);
+  reviewPoints(analysis, 'Arguments to consider', researchBrief.arguments);
+
+  const evidence = reviewSection(container, navigation, 'brief-evidence', 'Potential supporting evidence');
+  appendText(evidence, 'p', 'AI suggestions for evidence to look for. Check each item against a source before relying on it.').className = 'review-note';
+  reviewPoints(evidence, 'Supporting information to check', researchBrief.supportingInformation);
+
+  const followUp = reviewSection(container, navigation, 'brief-follow-up', 'Gaps and source leads');
+  appendText(followUp, 'p', 'AI-generated research leads for further investigation.').className = 'review-note';
+  reviewPoints(followUp, 'Research gaps', researchBrief.researchGaps);
+  reviewPoints(followUp, 'Suggested sources and source types', researchBrief.suggestedSources);
 }
 
 function renderOutline(container) {
   appendText(container, 'h3', outline.title);
-  appendText(container, 'h4', 'Introduction');
-  appendText(container, 'p', outline.introduction);
-  for (const section of outline.sections) {
-    appendText(container, 'h4', section.heading);
-    appendPoints(container, section.keyPoints);
-    for (const subheading of section.subheadings) {
-      appendText(container, 'h5', subheading.heading);
-      appendPoints(container, subheading.keyPoints);
+  const navigation = reviewNavigation(container, 'Outline sections');
+  for (const [id, title, copy] of [
+    ['outline-introduction', 'Introduction', outline.introduction],
+    ...outline.sections.map((section, index) => [`outline-section-${index}`, section.heading, section]),
+    ['outline-conclusion', 'Conclusion', outline.conclusion],
+  ]) {
+    const content = reviewSection(container, navigation, id, title, id === 'outline-introduction');
+    if (typeof copy === 'string') {
+      appendText(content, 'p', copy);
+      continue;
+    }
+    reviewPoints(content, 'Main points', copy.keyPoints);
+    for (const subheading of copy.subheadings) {
+      const section = document.createElement('section');
+      section.className = 'outline-subsection';
+      reviewPoints(section, subheading.heading, subheading.keyPoints);
+      content.append(section);
     }
   }
-  appendText(container, 'h4', 'Conclusion');
-  appendText(container, 'p', outline.conclusion);
 }
+
+const renderedOutput = new WeakMap();
 
 function renderWorkflow() {
   for (const [name, data, render] of [['brief', researchBrief, renderBrief], ['outline', outline, renderOutline]]) {
     const container = get(`${name}-content`);
-    container.replaceChildren();
+    if (renderedOutput.get(container) !== data) {
+      container.replaceChildren();
+      if (data) render(container);
+      renderedOutput.set(container, data);
+    }
     container.hidden = !data;
     get(`${name}-empty`).hidden = Boolean(data);
     get(`approve-${name}`).hidden = !data;
-    if (data) render(container);
   }
 
   renderProgress();
@@ -353,6 +461,7 @@ async function readStageResponse(response, name) {
         if (event.type === 'retry') {
           const seconds = Math.round(event.delayMs / 1000);
           feedback(generationStatus, `${name}: Gemini is temporarily unavailable or rate limited. Retry ${event.attempt} of ${event.maxRetries} in about ${seconds} seconds…`);
+          generationFeedback.dataset.state = 'busy';
         } else if (event.type === 'error') {
           throw new Error(event.error);
         } else if (event.type === 'result') {
@@ -369,6 +478,7 @@ async function requestStage(stage, input, signal) {
   const { key, stage: indicator, busy, name } = generationStages[stage];
   get(indicator).setAttribute('aria-current', 'step');
   feedback(generationStatus, busy);
+  generationFeedback.dataset.state = 'busy';
   renderProgress();
 
   try {
@@ -409,7 +519,7 @@ async function runWorkflow(stages, button) {
   const controls = [generate, retryButton, ...Object.values(generationStages).map((entry) => entry.button)];
   const spinner = button.querySelector('.spinner');
   const statusHost = button === retryButton ? generationFeedback.parentElement :
-    button.form ?? button.parentElement;
+    button.type === 'submit' ? form : outputFeedback;
   statusHost.append(generationFeedback);
   for (const control of controls) control.disabled = true;
   spinner.hidden = false;
@@ -437,7 +547,7 @@ async function runWorkflow(stages, button) {
       selectTab(get(current.tab), stage === stages.at(-1));
     }
 
-    get(get(current.tab).getAttribute('aria-controls')).append(generationFeedback);
+    outputFeedback.append(generationFeedback);
     const messages = {
       research: 'Research brief ready. Review it before generating the outline.',
       outline: 'Outline ready. Review it before generating the article.',
@@ -446,6 +556,7 @@ async function runWorkflow(stages, button) {
     failedStage = null;
     retryButton.hidden = true;
     feedback(generationStatus, messages[stages.at(-1)]);
+    generationFeedback.dataset.state = 'complete';
   } catch (error) {
     if (controller.signal.aborted) return;
     let message = error.message;
@@ -454,12 +565,17 @@ async function runWorkflow(stages, button) {
     feedback(generationStatus, `${current.name} failed. ${message}`, true);
     get('retry-generation-label').textContent = `Retry ${current.name.toLowerCase()}`;
     retryButton.hidden = false;
+    if (stages[0] !== 'research' || current !== generationStages.research) {
+      outputFeedback.append(generationFeedback);
+    }
   } finally {
     pendingRequest = null;
     for (const control of controls) control.disabled = false;
     spinner.hidden = true;
     article.readOnly = false;
     renderProgress();
+    if (!retryButton.hidden && generationFeedback.dataset.state === 'failed' &&
+        (document.activeElement === button || document.activeElement === document.body)) retryButton.focus();
   }
 }
 

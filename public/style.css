@@ -295,14 +295,84 @@ dialog > p { color: var(--muted); line-height: 1.5; }
 }
 
 .output-empty { min-height: 13rem; }
-.generated-content { line-height: 1.55; overflow-wrap: anywhere; }
-.generated-content h3 { color: var(--navy); font-family: var(--heading); font-size: 1.35rem; }
-.generated-content h4, .generated-content h5 { margin: .95rem 0 .3rem; }
-.generated-content h5 { font-size: .95rem; }
-.generated-content h3:not(:first-child) { margin-top: 1.45rem; }
-.generated-content p, .generated-content ul { margin: .35rem 0 .75rem; }
+.generated-content { line-height: 1.6; overflow-wrap: anywhere; }
+.generated-content h3 {
+  color: var(--navy);
+  font: 600 1.55rem/1.25 var(--heading);
+  letter-spacing: -.02em;
+}
+.generated-content h4, .generated-content h5 { margin: 0; color: var(--navy); }
+.generated-content h4 { font-size: 1rem; }
+.generated-content h5 { font-size: .9375rem; }
+.generated-content p, .generated-content ul { margin: .4rem 0 .8rem; }
 .generated-content ul { padding-left: 1.25rem; }
-.generated-content li + li { margin-top: .3rem; }
-.output-panel > .stage-action { align-self: flex-start; margin-top: .75rem; }
-#retry-generation { margin-top: .65rem; }
-.output-panel > #generation-feedback { margin-top: .75rem; }
+.generated-content li + li { margin-top: .35rem; }
+.review-note { color: var(--muted); }
+.review-navigation { margin: .9rem 0 1rem; }
+.review-navigation ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.review-navigation li + li { margin: 0; }
+.review-navigation a {
+  display: inline-block;
+  padding: .45rem .65rem;
+  border: 1px solid var(--border);
+  border-radius: .45rem;
+  background: #f6f8fc;
+  color: var(--blue);
+  font-size: .875rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.review-navigation a:hover { background: var(--tint); text-decoration: underline; }
+.outline-review .review-navigation ul { display: grid; gap: .1rem; }
+.outline-review .review-navigation a { display: block; border-color: transparent; background: transparent; }
+.outline-review .review-navigation a:hover { background: var(--tint); }
+.review-section {
+  margin-top: .65rem;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--paper);
+}
+.review-section > summary {
+  padding: .8rem .95rem;
+  border-radius: .65rem;
+  color: var(--navy);
+  cursor: pointer;
+  scroll-margin-block-start: 1rem;
+}
+.review-section > summary:hover { background: #f6f8fc; }
+.review-section > summary h4 { display: inline; margin-inline-start: .2rem; }
+.review-section[open] > summary { border-bottom: 1px solid var(--border); border-radius: .65rem .65rem 0 0; }
+.review-section-content { padding: .85rem .95rem; }
+.review-section-content > :first-child { margin-top: 0; }
+.review-section-content > :last-child { margin-bottom: 0; }
+.review-section-content a { color: var(--blue); }
+.research-review #brief-supplied { background: #edf3fc; }
+.research-review #brief-evidence { background: #f3f6fa; }
+.original-material { margin-top: .85rem; padding: .65rem .75rem; border-radius: .45rem; background: #f5f7fb; }
+.original-material summary { color: var(--blue); font-weight: 650; cursor: pointer; }
+.original-material p { margin-bottom: 0; white-space: pre-wrap; }
+.outline-subsection { margin: .8rem 0 0 .15rem; padding-left: .85rem; border-left: 2px solid #cbd8ec; }
+.outline-subsection ul { margin-bottom: 0; }
+.output-panel > .stage-action { align-self: flex-start; margin-top: 1rem; }
+#retry-generation { margin-top: .55rem; }
+#output-feedback:not(:empty) { margin-top: .85rem; }
+#generation-feedback[data-state="busy"],
+#generation-feedback[data-state="complete"],
+#generation-feedback[data-state="failed"] {
+  padding: .65rem .75rem;
+  border-radius: .5rem;
+  border: 1px solid #d4dfef;
+  background: #f1f6ff;
+}
+#blog-form #generation-feedback[data-state] { margin-top: .65rem; }
+#blog-form #generation-feedback[data-state] .feedback { margin-top: 0; }
+#generation-feedback[data-state="failed"] { border-color: #edcfcb; background: #fff5f3; }
+#generation-feedback[data-state="busy"] .feedback,
+#generation-feedback[data-state="complete"] .feedback { color: var(--navy); }

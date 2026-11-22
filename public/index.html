@@ -120,6 +120,7 @@
                 <span class="step-state">Pending</span>
               </li>
             </ol>
+            <div id="output-feedback"></div>
           </header>
           <div class="tabs" role="tablist" aria-label="Blog outputs">
             <button type="button" role="tab" id="brief-tab" aria-controls="brief-panel" aria-selected="true">Research Brief</button>
@@ -131,7 +132,7 @@
               <h3>No research brief yet</h3>
               <p>Add a topic and generate a brief to review.</p>
             </div>
-            <div class="generated-content" id="brief-content" hidden></div>
+            <div class="generated-content research-review" id="brief-content" hidden></div>
             <button class="button primary stage-action" type="button" id="approve-brief" hidden>
               <span class="spinner" aria-hidden="true" hidden></span>
               <span>Approve Brief &amp; Generate Outline</span>
@@ -142,7 +143,7 @@
               <h3>No blog outline yet</h3>
               <p>Review and approve the research brief to create an outline.</p>
             </div>
-            <div class="generated-content" id="outline-content" hidden></div>
+            <div class="generated-content outline-review" id="outline-content" hidden></div>
             <button class="button primary stage-action" type="button" id="approve-outline" hidden>
               <span class="spinner" aria-hidden="true" hidden></span>
               <span>Approve Outline &amp; Generate Blog</span>
