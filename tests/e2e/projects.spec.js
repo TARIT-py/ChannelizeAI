@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { draftStorageKey, openMarkdown, openWorkspace, readDrafts } from '../helpers/workspace.js';
 
@@ -42,4 +43,25 @@ test('creates, reopens, duplicates and deletes projects without changing legacy 
   await expect(deleteCopy).toHaveCount(0);
   expect(await readDrafts(page)).toEqual([original, legacy]);
   await expect(copy).toHaveValue('# Copy\n\nDifferent content.');
+});
+
+test('backups preserve the saved draft and project controls fit on mobile', async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByLabel('Blog topic').fill('Keep a backup');
+  await page.getByRole('button', { name: 'Save Draft' }).click();
+  await expect(page.locator('#draft-status')).toHaveText('Draft saved in this browser.');
+  const [saved] = await readDrafts(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('button', { name: 'My Drafts' }).click();
+  await expect(page.getByRole('dialog', { name: 'My Drafts' })).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Back Up Projects' }).click();
+  const file = await download;
+  expect(JSON.parse(await readFile(await file.path(), 'utf8'))).toEqual({ format: 'draftforge-backup-v1', projects: [saved] });
+  for (const width of [320, 390, 820, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.locator('#drafts-dialog').evaluate((dialog) => dialog.scrollWidth <= dialog.clientWidth + 1)).toBe(true);
+  }
+  expect(await readDrafts(page)).toEqual([saved]);
 });

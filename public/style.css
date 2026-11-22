@@ -651,3 +651,14 @@ dialog > p { color: var(--muted); line-height: 1.5; }
   #document-actions .editor-actions { display: contents; }
   #document-actions .button { padding-inline: .45rem; }
 }
+
+.account-page { min-height: 100dvh; display: grid; place-items: center; padding: 1rem; }
+.account-card { width: min(100%, 31rem); margin: 0; padding: clamp(1.25rem, 5vw, 2.5rem); }
+.account-card > p { margin: .45rem 0 1.35rem; color: var(--muted); }
+.account-card form .feedback { margin-top: .65rem; }
+.account-links { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin-top: 1rem; }
+.account-links a { color: var(--blue); }
+.project-transfer { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .85rem; }
+.project-transfer label { display: block; margin-top: .55rem; }
+#project-history-feedback { margin-bottom: .75rem; }
+#article-length-note { margin-top: .45rem; }

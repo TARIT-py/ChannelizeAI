@@ -1,3 +1,5 @@
+import { cloudMode } from './cloud-projects.js';
+
 export function connectParagraphRevision(editor) {
   const dialog = document.getElementById('revision-dialog');
   const form = document.getElementById('revision-form');
@@ -66,7 +68,7 @@ export function connectParagraphRevision(editor) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(input),
-        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(100000)]),
+        signal: AbortSignal.any([controller.signal, AbortSignal.timeout(cloudMode ? 130000 : 100000)]),
       });
       const data = await response.json();
       if (request !== controller) return;

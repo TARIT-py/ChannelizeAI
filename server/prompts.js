@@ -61,7 +61,9 @@ explanations, and line breaks.
 `,
   generate: editorialRules + `
 Write a complete reader-facing article from the approved brief and outline.
-Match the selected tone and audience and aim for the requested word count.
+Match the selected tone and audience. Budget the requested number of words
+across sections before writing. Aim to finish within 10% of the target
+without padding, repetition, or unsupported claims.
 Return Markdown with one H1 title, an introduction, H2 section headings,
 H3 subheadings where appropriate, coherent paragraphs, and a conclusion.
 Omit unverified specifics or qualify them. Do not add a bibliography or wrap

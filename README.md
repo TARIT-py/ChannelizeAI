@@ -5,14 +5,14 @@ DraftForge AI turns a blog topic and optional research material into a reviewabl
 ## Run locally
 
 1. Use Node.js 22 or later and run `npm ci`.
-2. Copy `.env.example` to `.env` if the file is missing. Set `GEMINI_API_KEY` in the root `.env` file. The server reads the key from that file. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`, and `PORT` defaults to 3000.
+2. Copy `.env.example` to `.env` if the file is missing. Set `GEMINI_API_KEY` in the root `.env` file. The server loads local variables from that file and also accepts hosted environment variables. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`, and `PORT` defaults to 3000.
 3. Run `npm run dev` and open [the dashboard](http://127.0.0.1:3000). If you changed the port, use the address printed by the server.
 
 ## Test the workflow
 
 Check server availability with `curl -i http://127.0.0.1:3000/api/health`. Expect HTTP 200 and `{"status":"ok"}`.
 
-Enter a topic and optional research notes and select **Generate Blog** to run research, outline, and writing in order. For individual approvals, start with **Generate Research Brief**. Review the supplied research summary and AI suggestions in **Research Brief**. Select **Approve Brief & Generate Outline**, review **Blog Outline**, then select **Approve Outline & Generate Blog**. Edit the Markdown in **Final Blog**, then save the draft or export it. Drafts are stored in the browser. In **Final Blog**, use **Print / Save PDF** to print the formatted article or choose **Save as PDF** in the browser dialog. **Download Markdown** exports the editable source. Choose **System default**, **Light**, or **Dark** under **Settings → Appearance**.
+Enter a topic and optional research notes and select **Generate Blog** to run research, outline, and writing in order. For individual approvals, start with **Generate Research Brief**. Review the supplied research summary and AI suggestions in **Research Brief**. Select **Approve Brief & Generate Outline**, review **Blog Outline**, then select **Approve Outline & Generate Blog**. Edit the Markdown in **Final Blog**, then save the draft or export it. Drafts are stored in the browser. In **Final Blog**, use **Print / Save PDF** to print the formatted article or choose **Save as PDF** in the browser dialog. **Download Markdown** exports the editable source, and **Download DOCX** creates a Word document. Choose **System default**, **Light**, or **Dark** under **Settings → Appearance**.
 
 | Endpoint | JSON request | Successful response |
 | --- | --- | --- |
@@ -32,10 +32,11 @@ Install dependencies with `npm ci`, then run:
 
 ```sh
 npx playwright install chromium
+npm run test:integration
 npm test
 ```
 
-On Linux CI, use `npx playwright install --with-deps chromium`. The test command builds the editor and starts an isolated copy of the Express server on port 4317, with a temporary configuration and a provider fixture that intercepts Gemini requests. It does not read the project’s `.env`, use Gemini credits, or change drafts in your normal browser profile. Set `DRAFTFORGE_TEST_PORT` if port 4317 is busy. For a locally installed Chromium-compatible browser, optionally set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. GitHub Actions uses Playwright’s bundled Chromium.
+For the cross-browser suite, install Chromium and Firefox and run `npm run test:cross-browser`. Linux CI installs both with `npx playwright install --with-deps chromium firefox`. The test command builds the editor and starts an isolated copy of the Express server on port 4317, with a temporary configuration and a provider fixture that intercepts Gemini requests. It does not read the project’s `.env`, use Gemini credits, or change drafts in your normal browser profile. Set `DRAFTFORGE_TEST_PORT` if port 4317 is busy. For a locally installed Chromium-compatible browser, optionally set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to its executable. GitHub Actions uses Playwright’s bundled Chromium and Firefox. The integration tests use Node’s test runner, embedded PostgreSQL, and the system unzip command.
 
 The **Quality checks** workflow runs regression tests and production-only editor builds. Failed browser runs can be inspected through the Playwright report and trace artifacts. The workflow does not deploy the app.
 
@@ -44,3 +45,7 @@ To run the separate **live** smoke test, first start the normal app with a valid
 ### Development dependency security
 
 Nodemon is pinned to `3.1.11` to retain the existing watcher while avoiding the affected minimatch dependency range in [GHSA-g3hv-75wg-m249](https://github.com/advisories/GHSA-g3hv-75wg-m249). Recheck the resolved dependency tree and restart behavior before changing the pin.
+
+## Cloud mode and staging
+
+The app defaults to the existing local workflow outside production. Cloud mode adds Supabase accounts, project storage and version history, and Gemini usage limits. See [the staging runbook](docs/staging.md) for setup, browser draft migration and the hosted acceptance checklist.

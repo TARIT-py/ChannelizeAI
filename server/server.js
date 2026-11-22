@@ -1,11 +1,14 @@
 import dotenv from 'dotenv';
 import express from 'express';
 import { fileURLToPath } from 'node:url';
+import { readFile } from 'node:fs/promises';
 import { createGenerator } from './generation.js';
-import { GatewayError } from './validation.js';
+import { GatewayError, validateInput } from './validation.js';
 import { addLiveReload } from './dev-reload.js';
+import { createCloud } from './cloud.js';
+import { addProjectRoutes, reserveGeneration } from './projects.js';
 
-const localEnv = dotenv.config({
+dotenv.config({
   path: fileURLToPath(new URL('../.env', import.meta.url)),
   quiet: true,
 });
@@ -19,18 +22,23 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const app = express();
 const api = express.Router();
 const generate = createGenerator(
-  localEnv.parsed?.GEMINI_API_KEY?.trim(),
+  process.env.GEMINI_API_KEY?.trim(),
   process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
 );
 
 app.disable('x-powered-by');
 
-const liveReload = process.argv.includes('--live-reload') && process.env.NODE_ENV !== 'production';
+const cloud = createCloud(process.env);
+const hosted = process.env.NODE_ENV === 'production';
+if (hosted) app.set('trust proxy', 1);
+
+const liveReload = !cloud && process.argv.includes('--live-reload') && !hosted;
 app.use((_request, response, next) => {
   response.set({
     'Referrer-Policy': 'no-referrer',
     'X-Content-Type-Options': 'nosniff',
   });
+  if (hosted) response.set('Strict-Transport-Security', 'max-age=31536000');
   if (!liveReload) {
     response.set('Content-Security-Policy', [
       "default-src 'self'", "script-src 'self'", "style-src 'self'",
@@ -46,6 +54,36 @@ api.get('/health', (_request, response) => {
 });
 
 const json = express.json({ limit: '256kb' });
+const publicDirectory = fileURLToPath(new URL('../public', import.meta.url));
+if (cloud) {
+  cloud.registerRoutes(app, express.json({ limit: '8kb' }));
+  app.get('/account', (_request, response) => response.sendFile('account.html', { root: publicDirectory }));
+  app.get(['/', '/index.html'], async (request, response) => {
+    response.set('Cache-Control', 'no-store');
+    try {
+      await cloud.authorize(request, response);
+    } catch (error) {
+      if (error.status === 401) return response.redirect(303, '/account');
+      throw error;
+    }
+    const html = await readFile(new URL('../public/index.html', import.meta.url), 'utf8');
+    response.type('html').send(html.replace('<html lang="en">', '<html lang="en" data-project-store="cloud">'));
+  });
+  api.use(cloud.sameOrigin, async (request, response, next) => {
+    response.set('Cache-Control', 'no-store');
+    request.user = await cloud.authorize(request, response);
+    next();
+  });
+  addProjectRoutes(api, cloud, express.json({ limit: '720kb' }));
+}
+
+api.post('/export/docx', json, async (request, response) => {
+  if (!request.is('application/json')) throw new GatewayError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send application/json.');
+  const { exportDocx } = await import('./export.js');
+  const bytes = await exportDocx(request.body?.markdown);
+  response.set('Cache-Control', 'no-store');
+  response.type('application/vnd.openxmlformats-officedocument.wordprocessingml.document').send(bytes);
+});
 
 for (const [stage, paths] of Object.entries({
   research: ['/research', '/research-brief'],
@@ -57,6 +95,8 @@ for (const [stage, paths] of Object.entries({
     if (!request.is('application/json')) {
       throw new GatewayError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send application/json.');
     }
+    // Reject invalid payloads before reserving a user’s generation budget.
+    if (cloud) validateInput(stage, request.body);
     const controller = new AbortController();
     const abort = () => controller.abort();
     response.once('close', abort);
@@ -69,12 +109,21 @@ for (const [stage, paths] of Object.entries({
       response.write(JSON.stringify(event) + '\n');
     };
 
+    let finish;
+    let succeeded = false;
     try {
+      if (cloud) finish = await reserveGeneration(cloud, request.user, stage);
       const result = await generate(stage, request.body, {
         signal: controller.signal,
         onRetry: progress ? (retry) => sendEvent({ type: 'retry', ...retry }) : undefined,
       });
       if (controller.signal.aborted) return;
+      succeeded = true;
+      if (finish) {
+        await finish(true);
+        finish = null;
+        if (controller.signal.aborted) return;
+      }
       if (response.headersSent) {
         sendEvent({ type: 'result', data: result });
         response.end();
@@ -82,6 +131,10 @@ for (const [stage, paths] of Object.entries({
         response.json(result);
       }
     } catch (error) {
+      if (finish) {
+        await finish(false);
+        finish = null;
+      }
       if (controller.signal.aborted) return;
       if (!response.headersSent) throw error;
       const failure = error instanceof GatewayError
@@ -91,6 +144,7 @@ for (const [stage, paths] of Object.entries({
       response.end();
     } finally {
       response.off('close', abort);
+      if (finish) void finish(succeeded);
     }
   });
 }
@@ -100,9 +154,18 @@ api.use((_request, response) => {
 });
 
 app.use('/api', api);
-const publicDirectory = fileURLToPath(new URL('../public', import.meta.url));
 if (liveReload) addLiveReload(app, publicDirectory);
-app.use(express.static(publicDirectory));
+if (cloud) {
+  app.use((request, response, next) => {
+    let path;
+    try { path = decodeURIComponent(request.path); } catch {
+      return response.status(400).type('text').send('Invalid URL.');
+    }
+    if (/(?:^|[\\/])index\.html(?:[\\/]|$)/i.test(path)) return response.redirect(303, '/');
+    next();
+  });
+}
+app.use(express.static(publicDirectory, { index: cloud ? false : 'index.html' }));
 app.use((_request, response) => {
   response.status(404).type('text').send('Page not found.');
 });
@@ -130,10 +193,11 @@ app.use((error, _request, response, next) => {
   response.status(500).json({ error: 'Internal server error.' });
 });
 
-const server = app.listen(port, '127.0.0.1');
+const host = hosted ? '0.0.0.0' : '127.0.0.1';
+const server = app.listen(port, host);
 
 server.on('listening', () => {
-  console.log(`DraftForge AI is running at http://127.0.0.1:${port}`);
+  console.log(`DraftForge AI is running at http://${host}:${port}`);
 });
 
 server.on('error', (error) => {

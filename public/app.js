@@ -1,4 +1,5 @@
 import { createProjectLibrary } from './project-library.js';
+import { cloudMode } from './cloud-projects.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('blog-form');
@@ -23,6 +24,7 @@ const menu = document.querySelector('.menu-toggle');
 const settingsDialog = get('settings-dialog');
 const settingsForm = get('settings-form');
 const defaults = { tone: 'Professional', wordCount: '1000', theme: 'system' };
+let docxDownloading = false;
 const wordNumber = new Intl.NumberFormat(document.documentElement.lang);
 const settingsKey = 'draftforge.settings.v1';
 
@@ -36,6 +38,8 @@ function readStorage(key, fallback) {
 
 let preferences = { ...defaults, ...readStorage(settingsKey, {}) };
 let activeDraft = null;
+let saving = false;
+let workspaceVersion = 0;
 let savedSnapshot;
 let pendingRequest;
 let researchBrief = null;
@@ -142,15 +146,20 @@ function updateActions() {
   const words = editor ? editor.wordCount() : article.value.trim().match(/[\p{L}\p{N}]+/gu)?.length ?? 0;
   const target = Number(get('word-count').value) || Number(defaults.wordCount);
   const minutes = Math.ceil(words / 225);
+  const length = get('article-length-note');
+  length.hidden = !generatedArticle || Math.abs(words - target) <= target * 0.1;
+  length.textContent = length.hidden ? '' : 'The article is ' + (words < target ? 'below' : 'above') +
+    ' the target length. Edit the draft or use paragraph revision to adjust it.';
   get('article-word-count').textContent = `${wordNumber.format(words)} / ${wordNumber.format(target)} words`;
   get('article-reading-time').textContent = `${wordNumber.format(minutes)} min read`;
   const dirty = hasProjectChanges();
-  get('article-save-state').textContent = dirty ? 'Unsaved changes' : activeDraft ? 'Saved locally' : 'No draft saved';
+  get('article-save-state').textContent = dirty ? 'Unsaved changes' : activeDraft ? (cloudMode ? 'Saved to account' : 'Saved locally') : 'No draft saved';
   editor?.sync();
   get('copy').disabled = !hasArticle;
   get('download').disabled = !hasArticle;
+  get('download-docx').disabled = !hasArticle || docxDownloading;
   get('print-article-button').disabled = !hasArticle || !editor;
-  get('save').disabled = !topic.value.trim() && !hasArticle;
+  get('save').disabled = saving || (!topic.value.trim() && !hasArticle);
 }
 
 function hasProjectChanges() {
@@ -164,6 +173,7 @@ function allowProjectChange() {
 }
 
 function showProject(project = null, focus = true) {
+  workspaceVersion++;
   pendingRequest?.abort();
   resetRevision?.();
   activeDraft = project;
@@ -192,7 +202,7 @@ function showProject(project = null, focus = true) {
   if (article.value.trim() || outline || researchBrief) outputFeedback.append(generationFeedback);
   feedback(generationStatus, message);
   if (article.value.trim() || outline || researchBrief) generationFeedback.dataset.state = 'complete';
-  feedback(draftStatus, project ? 'Saved draft opened.' : 'Drafts are saved in this browser.');
+  feedback(draftStatus, project ? 'Saved draft opened.' : cloudMode ? 'Projects are saved to your account.' : 'Drafts are saved in this browser.');
   selectTab(get(project?.markdown ? 'final-tab' : outline ? 'outline-tab' : 'brief-tab'));
   updateActions();
   setMenu(false);
@@ -210,6 +220,7 @@ const projectLibrary = createProjectLibrary({
   onRefresh(project) {
     if (!activeDraft) return;
     if (project) {
+      if (projectLibrary.sameContent(activeDraft, project)) activeDraft = project;
       showProjectTitle(project);
     } else {
       activeDraft = null;
@@ -227,23 +238,33 @@ get('new-blog').addEventListener('click', () => {
   projectLibrary.refresh();
 });
 
-get('save').addEventListener('click', () => {
+get('save').addEventListener('click', async () => {
+  if (saving) return;
   const content = readProject();
+  const baseline = activeDraft;
+  const version = workspaceVersion;
+  saving = true;
+  updateActions();
 
   try {
-    let project = projectLibrary.save(content, activeDraft);
+    let project = await projectLibrary.save(content, baseline);
+    if (version !== workspaceVersion) return void projectLibrary.refresh();
     if (!project) {
-      if (!window.confirm('This project changed in another tab. Save your edits as a separate copy?')) return;
-      const title = projectLibrary.titleOf(activeDraft).slice(0, 243) + ' (copy)';
-      project = projectLibrary.save({ ...content, title }, null);
+      if (!window.confirm('This project changed elsewhere. Save your edits as a separate copy?')) return;
+      const title = projectLibrary.titleOf(baseline).slice(0, 243) + ' (copy)';
+      project = await projectLibrary.save({ ...content, title }, null);
+      if (version !== workspaceVersion) return void projectLibrary.refresh();
     }
     activeDraft = project;
-    savedSnapshot = readProject();
-    projectLibrary.refresh();
+    savedSnapshot = content;
+    await projectLibrary.refresh();
+    feedback(draftStatus, cloudMode ? 'Draft saved to your account.' : 'Draft saved in this browser.');
+  } catch (error) {
+    if (version === workspaceVersion) feedback(draftStatus, cloudMode
+      ? error.message : 'Could not save the draft. Check browser storage and try again.', true);
+  } finally {
+    saving = false;
     updateActions();
-    feedback(draftStatus, 'Draft saved in this browser.');
-  } catch {
-    feedback(draftStatus, 'Could not save the draft. Check browser storage and try again.', true);
   }
 });
 
@@ -261,17 +282,57 @@ get('copy').addEventListener('click', async () => {
   }
 });
 
-get('download').addEventListener('click', () => {
+function downloadArticle(blob, extension) {
   const name = topic.value.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
-  const url = URL.createObjectURL(new Blob([article.value], { type: 'text/markdown;charset=utf-8' }));
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${Array.from(name).slice(0, 48).join('') || 'draftforge-blog'}.md`;
+  link.download = `${Array.from(name).slice(0, 48).join('') || 'draftforge-blog'}.${extension}`;
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+get('download').addEventListener('click', () => {
+  downloadArticle(new Blob([article.value], { type: 'text/markdown;charset=utf-8' }), 'md');
   feedback(draftStatus, 'Markdown download started.');
+});
+
+get('download-docx').addEventListener('click', async () => {
+  if (docxDownloading) return;
+  docxDownloading = true;
+  updateActions();
+  try {
+    const response = await fetch('/api/export/docx', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ markdown: article.value }), signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error((await response.json()).error || 'Could not export DOCX.');
+    downloadArticle(await response.blob(), 'docx');
+    feedback(draftStatus, 'DOCX download started.');
+  } catch (error) {
+    feedback(draftStatus, error.message, true);
+  } finally {
+    docxDownloading = false;
+    updateActions();
+  }
+});
+
+const signOut = get('sign-out');
+signOut.hidden = !cloudMode;
+signOut.addEventListener('click', async () => {
+  if (!allowProjectChange()) return;
+  signOut.disabled = true;
+  try {
+    const response = await fetch('/auth/logout', { method: 'POST', signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error();
+    location.replace('/account');
+  } catch {
+    feedback(draftStatus, 'Could not sign out. Try again.', true);
+  } finally {
+    signOut.disabled = false;
+  }
 });
 
 get('print-article-button').addEventListener('click', () => {
@@ -580,7 +641,7 @@ async function requestStage(stage, input, signal) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json;q=0.9' },
       body: JSON.stringify(input),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(100000)]),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(cloudMode ? 130000 : 100000)]),
     });
     if (!response.ok) {
       const data = await response.json().catch(() => null);

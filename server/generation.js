@@ -57,7 +57,7 @@ function providerError({ status, code, message, reason }, timedOut) {
     return new GatewayError(429, 'GEMINI_RATE_LIMIT', 'Gemini’s quota or rate limit was reached. Wait and retry this stage, or check the Gemini project’s quota if this continues.');
   }
   if (status === 401 || code === 'UNAUTHENTICATED' || /API_KEY_(INVALID|EXPIRED|SERVICE_BLOCKED)|API key not valid/i.test(`${reason ?? ''} ${message ?? ''}`)) {
-    return new GatewayError(503, 'GEMINI_CREDENTIALS', 'Gemini rejected the server API key. Check that the key in .env is valid and active.');
+    return new GatewayError(503, 'GEMINI_CREDENTIALS', 'Gemini rejected the server API key. Check that the server key is valid and active.');
   }
   if (status === 403 || code === 'PERMISSION_DENIED') {
     return new GatewayError(503, 'GEMINI_ACCESS', 'The server’s Gemini project does not have permission to make this request. Check the project and API key restrictions.');
@@ -139,7 +139,7 @@ export function createGenerator(apiKey, model) {
   return async (stage, body, options = {}) => {
     const input = validateInput(stage, body);
     if (!client) {
-      throw new GatewayError(503, 'GEMINI_NOT_CONFIGURED', 'Add a Gemini API key to the server .env file and restart DraftForge.');
+      throw new GatewayError(503, 'GEMINI_NOT_CONFIGURED', 'Configure a server-side Gemini API key and restart DraftForge.');
     }
 
     const { key, schema } = stages[stage];

@@ -19,7 +19,7 @@ export default defineConfig({
       launchOptions: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
         ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH } : {},
     },
-  }],
+  }, { name: 'firefox', use: { ...devices['Desktop Firefox'] } }],
   webServer: {
     command: 'node tests/helpers/start-test-server.js',
     url: baseURL + '/api/health',

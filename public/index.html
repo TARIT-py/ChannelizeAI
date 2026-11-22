@@ -26,6 +26,7 @@
           <ul class="draft-list" id="recent-list"></ul>
         </section>
         <button type="button" class="nav-button settings-button" id="open-settings">Settings</button>
+        <button type="button" class="nav-button" id="sign-out" hidden>Sign Out</button>
       </nav>
     </aside>
 
@@ -158,6 +159,7 @@
                 <span id="article-reading-time">0 min read</span>
                 <span id="article-save-state">No draft saved</span>
               </div>
+              <p class="feedback" id="article-length-note" hidden></p>
               <div id="document-actions"></div>
             </header>
             <div class="document-controls">
@@ -200,6 +202,7 @@
                 <div class="editor-actions" id="export-actions" hidden>
                   <button class="button secondary" type="button" id="copy" aria-label="Copy Markdown" disabled>Copy</button>
                   <button class="button secondary" type="button" id="download" disabled>Download Markdown</button>
+                  <button class="button secondary" type="button" id="download-docx" disabled>Download DOCX</button>
                   <button class="button secondary" type="button" id="print-article-button" disabled>Print / Save PDF</button>
                 </div>
                 <button class="button primary" type="button" id="save" disabled>Save Draft</button>
@@ -286,6 +289,12 @@
         </select>
       </div>
     </div>
+    <div class="project-transfer">
+      <button class="button secondary" type="button" id="backup-projects">Back Up Projects</button>
+      <button class="button secondary" type="button" id="backup-local-projects" hidden>Back Up Browser Drafts</button>
+      <button class="button secondary" type="button" id="import-projects" hidden>Import Draft Backup</button>
+      <input type="file" id="project-import-file" accept=".json,application/json" aria-label="Draft backup file" hidden>
+    </div>
     <p id="project-feedback" class="feedback" role="status" hidden></p>
     <div class="project-empty" id="drafts-empty">
       <h3>No saved projects</h3>
@@ -297,6 +306,15 @@
       <button class="button secondary" type="button" id="clear-project-search">Clear Search</button>
     </div>
     <ul class="project-list" id="all-drafts" aria-label="Saved projects"></ul>
+  </dialog>
+
+  <dialog id="project-history-dialog" aria-labelledby="project-history-heading">
+    <header class="dialog-header">
+      <h2 id="project-history-heading">Saved versions</h2>
+      <form method="dialog"><button class="button secondary">Close</button></form>
+    </header>
+    <p class="feedback" id="project-history-feedback" role="status"></p>
+    <ul class="project-list" id="project-versions"></ul>
   </dialog>
 
   <dialog id="rename-project-dialog" aria-labelledby="rename-project-heading">

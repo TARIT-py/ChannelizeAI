@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   regression:
-    name: Chromium regression tests
+    name: Integration and browser regression
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -20,15 +20,17 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version: '24'
+          node-version: '22'
           cache: npm
       - run: npm ci
       - name: Check dependency advisories
         run: npm audit --audit-level=moderate
-      - name: Install Chromium
-        run: npx playwright install --with-deps chromium
+      - name: Run backend integration tests
+        run: npm run test:integration
+      - name: Install test browsers
+        run: npx playwright install --with-deps chromium firefox
       - name: Run offline-provider regression suite
-        run: npm test
+        run: npm run test:cross-browser
       - name: Upload failure report and traces
         if: failure()
         uses: actions/upload-artifact@v4

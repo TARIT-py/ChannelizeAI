@@ -4,13 +4,16 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "npm run build:editor && playwright test",
+    "test": "npm run build:editor && playwright test --project=chromium",
     "dev": "nodemon --watch server --ext js,mjs,cjs,json server/server.js --live-reload",
     "start": "node server/server.js",
     "build:editor": "esbuild scripts/editor-dependencies.js --bundle --format=esm --minify --outfile=public/vendor/editor.js",
     "predev": "npm run build:editor",
     "prestart": "npm run build:editor",
-    "test:live": "node --test tests/live/gemini.test.js"
+    "test:live": "node --test tests/live/gemini.test.js",
+    "test:integration": "node --test tests/integration/*.test.js",
+    "test:cloud:live": "node --test tests/live/cloud.test.js",
+    "test:cross-browser": "npm run build:editor && playwright test"
   },
   "keywords": [],
   "author": "",
@@ -18,6 +21,7 @@
   "type": "module",
   "dependencies": {
     "@google/genai": "^3.6.1",
+    "docx": "^9.16.0",
     "dotenv": "^18.0.10",
     "esbuild": "^0.28.2",
     "express": "^5.3.0",
@@ -31,6 +35,7 @@
     "prosemirror-view": "^1.43.0"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
     "@playwright/test": "1.65.1",
     "nodemon": "3.1.11"
   }

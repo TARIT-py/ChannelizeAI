@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account · DraftForge AI</title>
+  <script src="/theme.js"></script>
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/account.js"></script>
+</head>
+<body class="account-page">
+  <main class="card account-card" aria-labelledby="account-heading">
+    <h1 id="account-heading">Sign in</h1>
+    <p>DraftForge AI</p>
+    <form id="account-form">
+      <div class="field" id="account-email-field">
+        <label for="account-email">Email address</label>
+        <input id="account-email" name="email" type="email" required autocomplete="email" maxlength="254">
+      </div>
+      <div class="field" id="account-password-field">
+        <label for="account-password">Password</label>
+        <input id="account-password" name="password" type="password" required autocomplete="current-password" maxlength="128">
+      </div>
+      <button class="button primary" id="account-submit" type="submit">Sign In</button>
+      <p class="feedback" id="account-feedback" role="status"></p>
+    </form>
+    <nav class="account-links" aria-label="Account options">
+      <a href="/account">Sign in</a>
+      <a href="/account?mode=register">Create an account</a>
+      <a href="/account?mode=recover">Forgot password?</a>
+    </nav>
+  </main>
+</body>
+</html>

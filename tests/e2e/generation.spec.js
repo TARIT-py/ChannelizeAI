@@ -49,7 +49,7 @@ test('one-click generation chains real API routes and saves all three outputs', 
 test('rate limit and service retries stay within a single browser request', async ({ page }, testInfo) => {
   await openWorkspace(page);
   const requests = generationRequests(page);
-  await fillBrief(page, 'Temporary outage ' + testInfo.retry);
+  await fillBrief(page, 'Temporary outage ' + testInfo.project.name + ' ' + testInfo.repeatEachIndex + ' ' + testInfo.retry);
   await page.getByRole('button', { name: 'Generate Research Brief' }).click();
   await expect(page.locator('#brief-content')).toBeVisible();
 
@@ -65,7 +65,7 @@ test('rate limit and service retries stay within a single browser request', asyn
 test('manual article retry preserves the brief, outline, and existing edits', async ({ page }, testInfo) => {
   await openWorkspace(page);
   const requests = generationRequests(page);
-  await fillBrief(page, 'Retry article ' + testInfo.retry);
+  await fillBrief(page, 'Retry article ' + testInfo.project.name + ' ' + testInfo.repeatEachIndex + ' ' + testInfo.retry);
   await page.getByRole('button', { name: 'Generate Research Brief' }).click();
   await expect(page.locator('#brief-content')).toBeVisible();
   await page.getByRole('button', { name: 'Approve Brief & Generate Outline' }).click();

@@ -2,8 +2,8 @@ import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { openMarkdown, openWorkspace } from '../helpers/workspace.js';
 
-test('rich editing keeps Preview, Markdown, clipboard and file export in sync', async ({ context, page }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+test('rich editing keeps Preview, Markdown, clipboard and file export in sync', async ({ browserName, context, page }) => {
+  if (browserName === 'chromium') await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openWorkspace(page);
   const markdown = await openMarkdown(page);
   const original = '# Feedback\n\nA clear example.\n\n- First item\n\n> Quotes stay quoted.\n\n[Source](https://example.com/guide)';
@@ -35,9 +35,11 @@ test('rich editing keeps Preview, Markdown, clipboard and file export in sync', 
 
   await page.getByRole('button', { name: 'Preview', exact: true }).click();
   await expect(preview).toContainText('Added words.');
-  await page.getByRole('button', { name: 'Copy Markdown' }).click();
-  await expect(page.locator('#draft-status')).toHaveText('Article copied to clipboard.');
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(latest);
+  if (browserName === 'chromium') {
+    await page.getByRole('button', { name: 'Copy Markdown' }).click();
+    await expect(page.locator('#draft-status')).toHaveText('Article copied to clipboard.');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(latest);
+  }
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
@@ -46,6 +48,13 @@ test('rich editing keeps Preview, Markdown, clipboard and file export in sync', 
   expect(download.suggestedFilename()).toBe('draftforge-blog.md');
   expect(await readFile(await download.path(), 'utf8')).toBe(latest);
 
+  const docxDownload = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download DOCX' }).click();
+  const docx = await docxDownload;
+  expect(docx.suggestedFilename()).toBe('draftforge-blog.docx');
+  expect((await readFile(await docx.path())).subarray(0, 2).toString()).toBe('PK');
+
+  if (browserName !== 'chromium') return;
   // Produce a real Chromium PDF without opening the native print dialog.
   await page.evaluate(() => { window.print = () => {}; });
   await page.getByRole('button', { name: 'Print / Save PDF' }).click();

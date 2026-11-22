@@ -1,3 +1,5 @@
+import { cloudMode, cloudRequest } from './cloud-projects.js';
+
 const storageKey = 'draftforge.drafts.v1';
 const collator = new Intl.Collator(document.documentElement.lang, { sensitivity: 'base', numeric: true });
 const dateFormat = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: 'medium', timeStyle: 'short' });
@@ -63,12 +65,22 @@ function action(parent, label, handler, className, project) {
   const button = append(parent, 'button', label, className);
   button.type = 'button';
   if (project) button.setAttribute('aria-label', label + ' ' + titleOf(project));
-  button.addEventListener('click', handler);
+  button.addEventListener('click', async () => {
+    const pending = handler();
+    if (!pending?.then) return;
+    button.disabled = true;
+    try {
+      await pending;
+    } finally {
+      button.disabled = false;
+    }
+  });
   return button;
 }
 
 export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
   const dialog = get('drafts-dialog');
+  const historyDialog = get('project-history-dialog');
   const renameDialog = get('rename-project-dialog');
   const renameForm = get('rename-project-form');
   const name = get('project-title');
@@ -79,6 +91,8 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
   let available = [];
   let storageError = false;
   let renameId;
+  let refreshSequence = 0;
+  let importing = false;
 
   function report(message, isError = false, element = get('project-feedback')) {
     element.textContent = message;
@@ -103,17 +117,20 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
     name.select();
   }
 
-  function duplicate(project) {
+  async function duplicate(project) {
     try {
-      const entries = store();
-      const original = projectsIn(entries).find((entry) => entry.id === project.id);
+      const entries = cloudMode ? null : store();
+      const original = (cloudMode ? available : projectsIn(entries)).find((entry) => entry.id === project.id);
       if (!original) throw new Error();
       const copy = structuredClone(original);
       copy.id = crypto.randomUUID();
       copy.title = titleOf(original).slice(0, 243) + ' (copy)';
       copy.modifiedAt = new Date().toISOString();
-      write([copy, ...entries]);
-      refresh();
+      if (cloudMode) {
+        const saved = await cloudRequest('', { method: 'POST', body: { project: copy } });
+        copy.id = saved.project.id;
+      } else write([copy, ...entries]);
+      await refresh();
       report('Project duplicated.');
       const openButton = [...all.querySelectorAll('.project-open')].find((button) => button.dataset.id === copy.id);
       (openButton ?? search).focus();
@@ -122,19 +139,61 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
     }
   }
 
-  function remove(project) {
-    if (!window.confirm('Delete “' + titleOf(project) + '” from this browser? This cannot be undone.')) return;
+  async function remove(project) {
+    if (!window.confirm('Delete “' + titleOf(project) + '”? This also removes its saved history. You can back it up first.')) return;
     try {
-      const entries = store();
-      const index = entries.findIndex((entry) => entry?.id === project.id);
-      if (index === -1) throw new Error();
-      entries.splice(index, 1);
-      write(entries);
-      refresh();
+      if (cloudMode) {
+        await cloudRequest('/' + project.id + '?version=' + project.version, { method: 'DELETE' });
+      } else {
+        const entries = store();
+        const index = entries.findIndex((entry) => entry?.id === project.id);
+        if (index === -1) throw new Error();
+        entries.splice(index, 1);
+        write(entries);
+      }
+      await refresh();
       report('Project deleted.');
       search.focus();
-    } catch {
-      report('Could not delete this project. Check that it still exists and browser storage is available.', true);
+    } catch (error) {
+      if (error.status === 409) await refresh();
+      report(error.status === 409 ? error.message : 'Could not delete this project. Check that it still exists and browser storage is available.', true);
+    }
+  }
+
+  async function showHistory(project) {
+    const status = get('project-history-feedback');
+    const list = get('project-versions');
+    list.replaceChildren();
+    report('Loading saved versions…', false, status);
+    historyDialog.showModal();
+    try {
+      const { versions } = await cloudRequest('/' + project.id + '/versions');
+      if (!historyDialog.open) return;
+      report('Restore a previous version as a new save.', false, status);
+      for (const version of versions) {
+        const row = append(list, 'li', '', 'project-row');
+        const label = 'Version ' + version.version;
+        const info = append(row, 'div', '', 'project-info');
+        append(info, 'h3', label);
+        append(info, 'p', dateFormat.format(new Date(version.created_at)), 'project-meta');
+        if (version.version === project.version) append(info, 'span', 'Current version', 'project-status');
+        else action(row, 'Restore ' + label.toLowerCase(), async () => {
+          if (!canOpen() || !window.confirm('Restore ' + label.toLowerCase() + ' as a new saved version?')) return;
+          try {
+            const saved = await cloudRequest('/' + project.id, {
+              method: 'PATCH', body: { project: version.document, version: project.version },
+            });
+            historyDialog.close();
+            dialog.close();
+            onOpen(saved.project);
+            await refresh();
+          } catch (error) {
+            report(error.status === 409 ? 'Project changed. Close history and reopen it before restoring.' : error.message, true, status);
+          }
+        }, 'button secondary');
+      }
+    } catch (error) {
+      if (historyDialog.open) report(error.message, true, status);
     }
   }
 
@@ -172,6 +231,7 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
       openButton.dataset.id = project.id;
       action(actions, 'Rename', () => rename(project), 'button secondary', project);
       action(actions, 'Duplicate', () => duplicate(project), 'button secondary', project);
+      if (cloudMode) action(actions, 'History', () => showHistory(project), 'button secondary', project);
       action(actions, 'Delete', () => remove(project), 'button project-delete', project);
     }
     get('recent-empty').hidden = available.length > 0;
@@ -179,20 +239,25 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
     get('drafts-no-results').hidden = storageError || !available.length || filtered.length > 0;
   }
 
-  function refresh() {
+  async function refresh() {
+    const sequence = ++refreshSequence;
     try {
-      available = projectsIn(store());
+      const next = cloudMode ? (await cloudRequest('')).projects : projectsIn(store());
+      if (sequence !== refreshSequence) return;
+      available = next;
       if (storageError) report('');
       storageError = false;
-    } catch {
+    } catch (error) {
+      if (sequence !== refreshSequence) return;
       storageError = true;
-      report('Saved projects could not be read. Check browser storage before making further changes.', true);
+      report(error.status === 401 ? 'Your session expired. Sign in again in another tab to keep unsaved edits.'
+        : 'Saved projects could not be read. Try again before making further changes.', true);
     }
     render();
     if (!storageError) onRefresh(available.find((project) => project.id === activeId()));
   }
 
-  renameForm.addEventListener('submit', (event) => {
+  renameForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const title = name.value.trim();
     if (!title) {
@@ -201,18 +266,27 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
       return;
     }
     try {
-      const entries = store();
-      const index = entries.findIndex((entry) => entry?.id === renameId);
-      if (index === -1) throw new Error();
-      entries[index] = { ...entries[index], title, modifiedAt: new Date().toISOString() };
-      write(entries);
+      if (cloudMode) {
+        const current = available.find((entry) => entry.id === renameId);
+        if (!current) throw new Error();
+        await cloudRequest('/' + current.id, {
+          method: 'PATCH', body: { version: current.version, project: { ...current, title } },
+        });
+      } else {
+        const entries = store();
+        const index = entries.findIndex((entry) => entry?.id === renameId);
+        if (index === -1) throw new Error();
+        entries[index] = { ...entries[index], title, modifiedAt: new Date().toISOString() };
+        write(entries);
+      }
       renameDialog.close();
-      refresh();
+      await refresh();
       report('Project renamed.');
       const renamedButton = [...all.querySelectorAll('.project-open')].find((button) => button.dataset.id === renameId);
       (renamedButton ?? search).focus();
-    } catch {
-      report('Could not rename this project. Check that it still exists and browser storage is available.', true, get('rename-project-feedback'));
+    } catch (error) {
+      if (error.status === 409) await refresh();
+      report(error.status === 409 ? error.message : 'Could not rename this project. Check that it still exists and browser storage is available.', true, get('rename-project-feedback'));
     }
   });
   name.addEventListener('input', () => name.setCustomValidity(''));
@@ -223,11 +297,83 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
     render();
     search.focus();
   });
-  get('my-drafts').addEventListener('click', () => {
-    report('');
-    refresh();
+  get('my-drafts').addEventListener('click', async () => {
+    const loading = 'Loading projects…';
+    report(cloudMode ? loading : '');
     dialog.showModal();
+    await refresh();
+    if (get('project-feedback').textContent === loading) report('');
   });
+  const importInput = get('project-import-file');
+  get('import-projects').hidden = !cloudMode;
+  get('backup-local-projects').hidden = !cloudMode;
+  function downloadBackup(projects, filename) {
+    const blob = new Blob([JSON.stringify({ format: 'draftforge-backup-v1', projects }, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  get('backup-projects').addEventListener('click', async () => {
+    try {
+      const projects = cloudMode ? (await cloudRequest('')).projects : store();
+      downloadBackup(projects, 'draftforge-projects.json');
+      report('Project backup downloaded.');
+    } catch {
+      report('Could not download the project backup.', true);
+    }
+  });
+  get('backup-local-projects').addEventListener('click', () => {
+    try {
+      downloadBackup(store(), 'draftforge-browser-drafts.json');
+      report('Browser drafts backed up.');
+    } catch {
+      report('Could not read browser drafts.', true);
+    }
+  });
+  get('import-projects').addEventListener('click', () => { if (!importing) importInput.click(); });
+  importInput.addEventListener('change', async () => {
+    const file = importInput.files[0];
+    importInput.value = '';
+    if (!cloudMode || importing || !file) return;
+    importing = true;
+    get('import-projects').disabled = true;
+    try {
+      if (file.size > 20000000) throw new Error('Choose a backup under 20 MB.');
+      const backup = JSON.parse(await file.text());
+      const projects = Array.isArray(backup) ? backup : backup?.format === 'draftforge-backup-v1' ? backup.projects : null;
+      if (!Array.isArray(projects) || !projects.length || projects.length > 500 ||
+          projects.some((project) => typeof project?.id !== 'string' || !project.id || project.id.length > 250)) {
+        throw new Error('Choose a DraftForge backup containing 1 to 500 saved drafts with valid IDs.');
+      }
+      if (!window.confirm('Import ' + projects.length + ' projects into your account? Original drafts remain in the backup.')) return;
+      let added = 0;
+      let skipped = 0;
+      let failures = 0;
+      for (const project of projects) {
+        report('Importing backup… ' + (added + skipped + failures) + ' of ' + projects.length + ' processed.');
+        try {
+          const result = await cloudRequest('', { method: 'POST', body: { project, legacyId: project.id } });
+          if (result.imported) added++;
+          else skipped++;
+        } catch {
+          failures++;
+        }
+      }
+      await refresh();
+      report(added + ' imported · ' + skipped + ' already present · ' + failures + ' failed. Keep the backup for any failed entries.', failures > 0);
+    } catch (error) {
+      report(error instanceof SyntaxError ? 'Choose a valid JSON backup.' : error.message, true);
+    } finally {
+      importing = false;
+      get('import-projects').disabled = false;
+    }
+  });
+  if (cloudMode) window.addEventListener('focus', () => void refresh());
   window.addEventListener('storage', (event) => {
     if (event.key === storageKey || event.key === null) refresh();
   });
@@ -235,7 +381,21 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
   return {
     refresh,
     titleOf,
-    save(content, baseline) {
+    sameContent: (left, right) => contentSignature(left) === contentSignature(right),
+    async save(content, baseline) {
+      if (cloudMode) {
+        try {
+          const path = baseline ? '/' + baseline.id : '';
+          const project = { ...(baseline?.title ? { title: baseline.title } : {}), ...content };
+          const result = await cloudRequest(path, {
+            method: baseline ? 'PATCH' : 'POST', body: { project, version: baseline?.version },
+          });
+          return result.project;
+        } catch (error) {
+          if (error.status === 409 || (baseline && error.status === 404)) return null;
+          throw error;
+        }
+      }
       const entries = store();
       const current = baseline && projectsIn(entries).find((project) => project.id === baseline.id);
       if (baseline && (!current || contentSignature(current) !== contentSignature(baseline))) {
