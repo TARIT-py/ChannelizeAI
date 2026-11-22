@@ -1,5 +1,6 @@
 import { createArticleEditor } from './article-editor.js';
 import { connectParagraphRevision } from './paragraph-revision.js';
+import { createProjectLibrary } from './project-library.js';
 
 const get = (id) => document.getElementById(id);
 const form = get('blog-form');
@@ -19,12 +20,10 @@ let failedStage;
 const draftStatus = get('draft-status');
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 const menu = document.querySelector('.menu-toggle');
-const draftsDialog = get('drafts-dialog');
 const settingsDialog = get('settings-dialog');
 const settingsForm = get('settings-form');
 const defaults = { tone: 'Professional', wordCount: '1000' };
 const wordNumber = new Intl.NumberFormat(document.documentElement.lang);
-const draftsKey = 'draftforge.drafts.v1';
 const settingsKey = 'draftforge.settings.v1';
 
 function readStorage(key, fallback) {
@@ -35,10 +34,8 @@ function readStorage(key, fallback) {
   }
 }
 
-const storedDrafts = readStorage(draftsKey, []);
-let drafts = Array.isArray(storedDrafts) ? storedDrafts : [];
 let preferences = { ...defaults, ...readStorage(settingsKey, {}) };
-let activeDraftId = null;
+let activeDraft = null;
 let savedSnapshot;
 let pendingRequest;
 let researchBrief = null;
@@ -116,7 +113,7 @@ function updateActions() {
   get('article-word-count').textContent = `${wordNumber.format(words)} / ${wordNumber.format(target)} words`;
   get('article-reading-time').textContent = `${wordNumber.format(minutes)} min read`;
   const dirty = savedSnapshot !== JSON.stringify(readProject());
-  get('article-save-state').textContent = dirty ? 'Unsaved changes' : activeDraftId ? 'Saved locally' : 'No draft saved';
+  get('article-save-state').textContent = dirty ? 'Unsaved changes' : activeDraft ? 'Saved locally' : 'No draft saved';
   editor.sync();
   get('copy').disabled = !hasArticle;
   get('download').disabled = !hasArticle;
@@ -131,7 +128,8 @@ function allowProjectChange() {
 function showProject(project = null, focus = true) {
   pendingRequest?.abort();
   resetRevision();
-  activeDraftId = project?.id ?? null;
+  activeDraft = project;
+  showProjectTitle(project);
   failedStage = null;
   retryButton.hidden = true;
   form.reset();
@@ -163,45 +161,47 @@ function showProject(project = null, focus = true) {
   if (focus) (project?.markdown ? get('final-tab') : topic).focus();
 }
 
-function renderDraftList(list, entries) {
-  list.replaceChildren();
-  for (const project of entries) {
-    const item = document.createElement('li');
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = project.topic.trim() || 'Untitled blog';
-    button.addEventListener('click', () => {
-      if (!allowProjectChange()) return;
-      if (draftsDialog.open) draftsDialog.close();
-      showProject(project);
-    });
-    item.append(button);
-    list.append(item);
-  }
+function showProjectTitle(project) {
+  get('workspace-title').textContent = project ? projectLibrary.titleOf(project) : 'Writing workspace';
 }
 
-function renderDrafts() {
-  renderDraftList(get('recent-list'), drafts.slice(0, 4));
-  renderDraftList(get('all-drafts'), drafts);
-  get('recent-empty').hidden = drafts.length > 0;
-  get('drafts-empty').hidden = drafts.length > 0;
-}
+const projectLibrary = createProjectLibrary({
+  canOpen: allowProjectChange,
+  onOpen: showProject,
+  activeId: () => activeDraft?.id,
+  onRefresh(project) {
+    if (!activeDraft) return;
+    if (project) {
+      showProjectTitle(project);
+    } else {
+      activeDraft = null;
+      savedSnapshot = null;
+      showProjectTitle(null);
+      updateActions();
+      feedback(draftStatus, 'This project was deleted. The open document is still here as an unsaved draft.');
+    }
+  },
+});
 
 get('new-blog').addEventListener('click', () => {
-  if (allowProjectChange()) showProject();
+  if (!allowProjectChange()) return;
+  showProject();
+  projectLibrary.refresh();
 });
-get('my-drafts').addEventListener('click', () => draftsDialog.showModal());
 
 get('save').addEventListener('click', () => {
-  const project = { ...readProject(), id: activeDraftId ?? crypto.randomUUID() };
-  const updated = [project, ...drafts.filter((draft) => draft.id !== project.id)];
+  const content = readProject();
 
   try {
-    localStorage.setItem(draftsKey, JSON.stringify(updated));
-    drafts = updated;
-    activeDraftId = project.id;
+    let project = projectLibrary.save(content, activeDraft);
+    if (!project) {
+      if (!window.confirm('This project changed in another tab. Save your edits as a separate copy?')) return;
+      const title = projectLibrary.titleOf(activeDraft).slice(0, 243) + ' (copy)';
+      project = projectLibrary.save({ ...content, title }, null);
+    }
+    activeDraft = project;
     savedSnapshot = JSON.stringify(readProject());
-    renderDrafts();
+    projectLibrary.refresh();
     updateActions();
     feedback(draftStatus, 'Draft saved in this browser.');
   } catch {
@@ -667,5 +667,5 @@ retryButton.addEventListener('click', () => {
   if (failedStage && !pendingRequest) runWorkflow([failedStage], retryButton);
 });
 
-renderDrafts();
 showProject(null, false);
+projectLibrary.refresh();

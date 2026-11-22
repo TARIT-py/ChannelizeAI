@@ -17,8 +17,8 @@
         <button class="menu-toggle button secondary" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
       </div>
       <nav id="navigation" aria-label="Workspace">
-        <button type="button" class="nav-button new-button" id="new-blog"><span aria-hidden="true">+</span> New Blog</button>
-        <button type="button" class="nav-button" id="my-drafts">My Drafts</button>
+        <button type="button" class="nav-button new-button" id="new-blog"><span aria-hidden="true">+</span> New Project</button>
+        <button type="button" class="nav-button" id="my-drafts" aria-haspopup="dialog">My Drafts</button>
         <section class="recent" aria-labelledby="recent-heading">
           <h2 id="recent-heading">Recent Projects</h2>
           <p id="recent-empty">Saved drafts will appear here.</p>
@@ -30,7 +30,7 @@
 
     <main id="main" tabindex="-1">
       <header class="intro">
-        <h1>Writing workspace</h1>
+        <h1 id="workspace-title">Writing workspace</h1>
         <p>Build a research brief, shape an outline, and write your article.</p>
       </header>
 
@@ -270,8 +270,46 @@
       <h2 id="drafts-heading">My Drafts</h2>
       <form method="dialog"><button class="button secondary">Close</button></form>
     </header>
-    <p id="drafts-empty">Save a blog topic or article to start your draft library.</p>
-    <ul class="draft-list" id="all-drafts"></ul>
+    <div class="project-filters">
+      <div>
+        <label for="project-search">Search projects</label>
+        <input id="project-search" type="search" placeholder="Search by title or topic" autofocus>
+      </div>
+      <div>
+        <label for="project-sort">Sort by</label>
+        <select id="project-sort">
+          <option value="recent">Recently modified</option>
+          <option value="oldest">Oldest modified</option>
+          <option value="alphabetical">Alphabetical</option>
+        </select>
+      </div>
+    </div>
+    <p id="project-feedback" class="feedback" role="status" hidden></p>
+    <div class="project-empty" id="drafts-empty">
+      <h3>No saved projects</h3>
+      <p>Save your first brief or article to find it here.</p>
+    </div>
+    <div class="project-empty" id="drafts-no-results" hidden>
+      <h3>No matching projects</h3>
+      <p>Try a different title or topic.</p>
+      <button class="button secondary" type="button" id="clear-project-search">Clear Search</button>
+    </div>
+    <ul class="project-list" id="all-drafts" aria-label="Saved projects"></ul>
+  </dialog>
+
+  <dialog id="rename-project-dialog" aria-labelledby="rename-project-heading">
+    <header class="dialog-header"><h2 id="rename-project-heading">Rename project</h2></header>
+    <form id="rename-project-form">
+      <div class="field">
+        <label for="project-title">Project title</label>
+        <input id="project-title" required maxlength="250">
+      </div>
+      <div class="dialog-actions">
+        <button class="button primary" type="submit">Save Name</button>
+        <button class="button secondary" type="button" data-close-dialog>Cancel</button>
+      </div>
+      <p id="rename-project-feedback" class="feedback editor-feedback" role="status" hidden></p>
+    </form>
   </dialog>
 
   <dialog id="settings-dialog" aria-labelledby="settings-heading">
