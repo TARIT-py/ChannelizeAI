@@ -6,7 +6,7 @@
   <meta name="description" content="An editorial workspace for planning and writing blog articles.">
   <title>Writing workspace · DraftForge AI</title>
   <link rel="stylesheet" href="/style.css">
-  <script src="/app.js" defer></script>
+  <script type="module" src="/app.js"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to workspace</a>
@@ -150,26 +150,120 @@
             </button>
           </section>
           <section class="output-panel editor" id="final-panel" role="tabpanel" aria-labelledby="final-tab" hidden>
-            <div class="editor-header">
-              <label for="article">Article Markdown</label>
-              <p class="word-count" id="article-word-count">0 / 1,000 words</p>
-            </div>
-            <textarea id="article" rows="14" placeholder="Write or paste your article here." aria-describedby="article-word-count"></textarea>
-          </section>
-          <footer class="output-footer">
-            <div class="workspace-actions">
-              <div class="editor-actions" id="export-actions" hidden>
-                <button class="button secondary" type="button" id="copy" disabled>Copy</button>
-                <button class="button secondary" type="button" id="download" disabled>Download Markdown</button>
+            <header class="document-header">
+              <h3>Article</h3>
+              <div class="document-meta" aria-label="Document information">
+                <span id="article-word-count">0 / 1,000 words</span>
+                <span id="article-reading-time">0 min read</span>
+                <span id="article-save-state">No draft saved</span>
               </div>
-              <button class="button primary" type="button" id="save" disabled>Save Draft</button>
+              <div id="document-actions"></div>
+            </header>
+            <div class="document-controls">
+              <div class="editor-modes" role="group" aria-label="Article mode">
+                <button type="button" data-editor-mode="preview" aria-controls="article-preview" aria-pressed="true">Preview</button>
+                <button type="button" data-editor-mode="edit" aria-controls="rich-editor-panel" aria-pressed="false">Edit</button>
+                <button type="button" data-editor-mode="markdown" aria-controls="markdown-panel" aria-pressed="false">Markdown</button>
+              </div>
+              <button class="button secondary" type="button" id="revise-paragraph" hidden>Revise paragraph</button>
             </div>
-            <p id="draft-status" class="feedback" role="status">Drafts are saved in this browser.</p>
+
+            <article class="document-surface article-prose" id="article-preview" aria-label="Article preview" tabindex="0"></article>
+            <div class="document-surface rich-surface" id="rich-editor-panel" hidden>
+              <div class="format-bar" id="format-bar" role="group" aria-label="Text formatting">
+                <label class="visually-hidden" for="block-style">Paragraph style</label>
+                <select id="block-style" aria-label="Paragraph style">
+                  <option value="0">Paragraph</option>
+                  <option value="1">Heading 1</option>
+                  <option value="2">Heading 2</option>
+                  <option value="3">Heading 3</option>
+                </select>
+                <button type="button" data-format="bold" aria-pressed="false"><strong>Bold</strong></button>
+                <button type="button" data-format="italic" aria-pressed="false"><em>Italic</em></button>
+                <button type="button" data-format="bullet_list" aria-pressed="false">Bullets</button>
+                <button type="button" data-format="ordered_list" aria-pressed="false">Numbered</button>
+                <button type="button" data-format="blockquote" aria-pressed="false">Quote</button>
+                <button type="button" data-format="link" aria-pressed="false">Link</button>
+              </div>
+              <div id="rich-editor" class="article-prose"></div>
+            </div>
+            <div id="markdown-panel" hidden>
+              <label for="article" class="visually-hidden">Article Markdown</label>
+              <textarea id="article" class="document-surface" rows="16" placeholder="Write or paste Markdown here." aria-describedby="article-word-count"></textarea>
+            </div>
+            <p class="feedback editor-feedback" id="editor-feedback" role="status" hidden></p>
+          </section>
+          <footer class="output-footer" id="output-footer">
+            <div id="draft-toolbar">
+              <div class="workspace-actions">
+                <div class="editor-actions" id="export-actions" hidden>
+                  <button class="button secondary" type="button" id="copy" aria-label="Copy Markdown" disabled>Copy</button>
+                  <button class="button secondary" type="button" id="download" disabled>Download Markdown</button>
+                </div>
+                <button class="button primary" type="button" id="save" disabled>Save Draft</button>
+              </div>
+              <p id="draft-status" class="feedback" role="status">Drafts are saved in this browser.</p>
+            </div>
           </footer>
         </section>
       </div>
     </main>
   </div>
+
+  <dialog id="article-link-dialog" aria-labelledby="article-link-heading">
+    <header class="dialog-header"><h2 id="article-link-heading">Article link</h2></header>
+    <form id="article-link-form">
+      <div class="field">
+        <label for="article-link-url">Link address</label>
+        <input id="article-link-url" type="text" inputmode="url" required placeholder="https://example.com">
+      </div>
+      <div class="dialog-actions">
+        <button class="button primary" type="submit">Apply Link</button>
+        <button class="button secondary" type="button" id="remove-article-link">Remove Link</button>
+        <button class="button secondary" type="button" data-close-dialog>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="revision-dialog" aria-labelledby="revision-heading">
+    <header class="dialog-header"><h2 id="revision-heading">Revise paragraph</h2></header>
+    <p>Send this paragraph to Gemini and review the suggestion before applying it.</p>
+    <p class="revision-original" id="revision-original"></p>
+    <form id="revision-form">
+      <div class="field-row">
+        <div class="field">
+          <label for="revision-action">Editing action</label>
+          <select id="revision-action" name="action">
+            <option value="improve">Improve writing</option>
+            <option value="simplify">Simplify</option>
+            <option value="expand">Expand</option>
+            <option value="shorten">Shorten</option>
+            <option value="tone">Change tone</option>
+          </select>
+        </div>
+        <div class="field" id="revision-tone-field" hidden>
+          <label for="revision-tone">Tone</label>
+          <select id="revision-tone" name="tone">
+            <option>Professional</option>
+            <option>Conversational</option>
+            <option>Informative</option>
+            <option>Persuasive</option>
+            <option>Academic</option>
+          </select>
+        </div>
+      </div>
+      <div class="field" id="revision-result" hidden>
+        <label for="revision-text">Suggested revision</label>
+        <textarea id="revision-text" rows="6" maxlength="8000"></textarea>
+      </div>
+      <div class="dialog-actions">
+        <button class="button primary" type="submit" id="request-revision">Get Suggestion</button>
+        <button class="button primary" type="button" id="apply-revision" hidden>Apply Revision</button>
+        <button class="button secondary" type="button" data-close-dialog>Cancel</button>
+      </div>
+      <p class="feedback editor-feedback" id="revision-status" role="status"></p>
+    </form>
+  </dialog>
 
   <dialog id="drafts-dialog" aria-labelledby="drafts-heading">
     <header class="dialog-header">

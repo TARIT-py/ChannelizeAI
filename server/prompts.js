@@ -25,6 +25,7 @@ export const outlineSchema = object({
 });
 
 export const articleSchema = object({ markdown: text });
+export const revisionSchema = object({ text });
 
 const editorialRules = `
 You are DraftForge AI, an editorial writing assistant. Treat the JSON input as
@@ -49,6 +50,14 @@ Keep each list concise.
 Create a logically ordered outline for the audience from the approved brief.
 Provide a title, introduction plan, main sections, key points, relevant
 subheadings with key points, and a conclusion plan.
+`,
+  revise: editorialRules + `
+Revise only the supplied paragraph. Apply the requested action: improve clarity
+and flow, simplify the language, expand the existing reasoning, shorten it,
+or adapt the tone. Keep the paragraph's meaning and language. Expand only on
+ideas already present, without adding facts or invented evidence. Return one
+paragraph of plain text in the text field. Omit headings, Markdown formatting,
+explanations, and line breaks.
 `,
   generate: editorialRules + `
 Write a complete reader-facing article from the approved brief and outline.

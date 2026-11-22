@@ -6,7 +6,10 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon --watch server --ext js,mjs,cjs,json server/server.js --live-reload",
-    "start": "node server/server.js"
+    "start": "node server/server.js",
+    "build:editor": "esbuild scripts/editor-dependencies.js --bundle --format=esm --minify --outfile=public/vendor/editor.js",
+    "predev": "npm run build:editor",
+    "prestart": "npm run build:editor"
   },
   "keywords": [],
   "author": "",
@@ -15,7 +18,16 @@
   "dependencies": {
     "@google/genai": "^3.6.1",
     "dotenv": "^18.0.10",
-    "express": "^5.3.0"
+    "esbuild": "^0.28.2",
+    "express": "^5.3.0",
+    "prosemirror-commands": "^1.7.2",
+    "prosemirror-history": "^1.5.2",
+    "prosemirror-keymap": "^1.2.3",
+    "prosemirror-markdown": "^1.14.0",
+    "prosemirror-model": "^1.25.13",
+    "prosemirror-schema-list": "^1.6.1",
+    "prosemirror-state": "^1.4.4",
+    "prosemirror-view": "^1.43.0"
   },
   "devDependencies": {
     "nodemon": "^3.1.14"

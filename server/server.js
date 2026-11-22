@@ -35,6 +35,7 @@ for (const [stage, paths] of Object.entries({
   research: ['/research', '/research-brief'],
   outline: ['/outline'],
   generate: ['/generate', '/article'],
+  revise: ['/revise'],
 })) {
   api.post(paths, json, async (request, response) => {
     if (!request.is('application/json')) {

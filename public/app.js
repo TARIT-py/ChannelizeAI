@@ -1,7 +1,15 @@
+import { createArticleEditor } from './article-editor.js';
+import { connectParagraphRevision } from './paragraph-revision.js';
+
 const get = (id) => document.getElementById(id);
 const form = get('blog-form');
 const topic = get('topic');
 const article = get('article');
+const editor = createArticleEditor(article);
+const resetRevision = connectParagraphRevision(editor);
+for (const button of document.querySelectorAll('[data-close-dialog]')) {
+  button.addEventListener('click', () => button.closest('dialog').close());
+}
 const generate = get('generate');
 const generationStatus = get('generation-status');
 const generationFeedback = get('generation-feedback');
@@ -52,7 +60,13 @@ function selectTab(selected, focus = false) {
     tab.tabIndex = active ? 0 : -1;
     get(tab.getAttribute('aria-controls')).hidden = !active;
   }
-  get('export-actions').hidden = selected.id !== 'final-tab';
+  const final = selected.id === 'final-tab';
+  const footer = get('output-footer');
+  const actions = final ? get('document-actions') : footer;
+  const toolbar = get('draft-toolbar');
+  if (toolbar.parentElement !== actions) actions.append(toolbar);
+  footer.hidden = final;
+  get('export-actions').hidden = !final;
   if (focus) selected.focus();
 }
 
@@ -95,11 +109,15 @@ function readProject() {
 }
 
 function updateActions() {
-  const content = article.value.trim();
-  const hasArticle = Boolean(content);
-  const words = hasArticle ? content.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length : 0;
+  const hasArticle = Boolean(article.value.trim());
+  const words = editor.wordCount();
   const target = Number(get('word-count').value) || Number(defaults.wordCount);
+  const minutes = Math.ceil(words / 225);
   get('article-word-count').textContent = `${wordNumber.format(words)} / ${wordNumber.format(target)} words`;
+  get('article-reading-time').textContent = `${wordNumber.format(minutes)} min read`;
+  const dirty = savedSnapshot !== JSON.stringify(readProject());
+  get('article-save-state').textContent = dirty ? 'Unsaved changes' : activeDraftId ? 'Saved locally' : 'No draft saved';
+  editor.sync();
   get('copy').disabled = !hasArticle;
   get('download').disabled = !hasArticle;
   get('save').disabled = !topic.value.trim() && !hasArticle;
@@ -112,6 +130,7 @@ function allowProjectChange() {
 
 function showProject(project = null, focus = true) {
   pendingRequest?.abort();
+  resetRevision();
   activeDraftId = project?.id ?? null;
   failedStage = null;
   retryButton.hidden = true;
@@ -122,6 +141,7 @@ function showProject(project = null, focus = true) {
     if (field) field.value = value;
   }
   article.value = project?.markdown ?? '';
+  editor.reset();
   researchBrief = project?.researchBrief ?? null;
   outline = project?.outline ?? null;
   generatedArticle = Boolean(project?.generatedArticle && article.value.trim());
@@ -140,7 +160,7 @@ function showProject(project = null, focus = true) {
   selectTab(get(project?.markdown ? 'final-tab' : outline ? 'outline-tab' : 'brief-tab'));
   updateActions();
   setMenu(false);
-  if (focus) (project?.markdown ? article : topic).focus();
+  if (focus) (project?.markdown ? get('final-tab') : topic).focus();
 }
 
 function renderDraftList(list, entries) {
@@ -182,6 +202,7 @@ get('save').addEventListener('click', () => {
     activeDraftId = project.id;
     savedSnapshot = JSON.stringify(readProject());
     renderDrafts();
+    updateActions();
     feedback(draftStatus, 'Draft saved in this browser.');
   } catch {
     feedback(draftStatus, 'Could not save the draft. Check browser storage and try again.', true);
@@ -194,6 +215,8 @@ get('copy').addEventListener('click', async () => {
     feedback(draftStatus, 'Article copied to clipboard.');
   } catch {
     feedback(draftStatus, 'Clipboard access is unavailable. Select and copy the article manually.', true);
+    editor.setMode('markdown');
+    article.focus();
     article.select();
   }
 });
@@ -523,7 +546,7 @@ async function runWorkflow(stages, button) {
   statusHost.append(generationFeedback);
   for (const control of controls) control.disabled = true;
   spinner.hidden = false;
-  article.readOnly = stages.includes('generate');
+  editor.setReadOnly(stages.includes('generate'));
 
   let current;
   try {
@@ -572,7 +595,7 @@ async function runWorkflow(stages, button) {
     pendingRequest = null;
     for (const control of controls) control.disabled = false;
     spinner.hidden = true;
-    article.readOnly = false;
+    editor.setReadOnly(false);
     renderProgress();
     if (!retryButton.hidden && generationFeedback.dataset.state === 'failed' &&
         (document.activeElement === button || document.activeElement === document.body)) retryButton.focus();

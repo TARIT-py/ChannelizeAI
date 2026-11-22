@@ -29,6 +29,7 @@ function validOutline(outline) {
 
 export function validOutput(value, schema, stage) {
   if (stage === 'outline') return validOutline(value);
+  if (stage === 'revise') return matches(value, schema, 8000) && !/[\r\n]/.test(value.text);
   if (stage === 'generate') {
     return matches(value, schema, 36000) && /^#\s+\S/.test(value.markdown.trim()) &&
       (value.markdown.match(/^##\s+\S/gm)?.length ?? 0) >= 2;
@@ -53,6 +54,16 @@ const wordCounts = [500, 800, 1000, 1500, 2000];
 
 export function validateInput(stage, body) {
   if (!isRecord(body)) invalid('Send a JSON object.');
+  if (stage === 'revise') {
+    const actions = ['improve', 'simplify', 'expand', 'shorten', 'tone'];
+    if (!actions.includes(body.action)) invalid('Select a supported editing action.');
+    const input = { text: readText(body, 'text', 4000, true), action: body.action };
+    if (body.action === 'tone') {
+      if (!tones.includes(body.tone)) invalid('Select a supported writing tone.');
+      input.tone = body.tone;
+    }
+    return input;
+  }
   const input = {
     topic: readText(body, 'topic', 250, true),
     audience: readText(body, 'audience', 500),

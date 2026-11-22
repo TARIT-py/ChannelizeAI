@@ -1,12 +1,13 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { GoogleGenAI } from '@google/genai';
 import { GatewayError, validateInput, validOutput } from './validation.js';
-import { articleSchema, instructions, outlineSchema, researchSchema } from './prompts.js';
+import { articleSchema, instructions, outlineSchema, researchSchema, revisionSchema } from './prompts.js';
 
 const stages = {
   research: { key: 'researchBrief', schema: researchSchema },
   outline: { key: 'outline', schema: outlineSchema },
   generate: { key: 'article', schema: articleSchema },
+  revise: { key: 'revision', schema: revisionSchema },
 };
 
 function readProviderError(error) {
@@ -150,7 +151,7 @@ export function createGenerator(apiKey, model) {
         systemInstruction: instructions[stage],
         responseMimeType: 'application/json',
         responseJsonSchema: schema,
-        maxOutputTokens: stage === 'generate' ? 12000 : 6000,
+        maxOutputTokens: stage === 'generate' ? 12000 : stage === 'revise' ? 4000 : 6000,
       },
     }, stageName, apiKey, options);
 
