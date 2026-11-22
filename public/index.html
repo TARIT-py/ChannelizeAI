@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="An editorial workspace for planning and writing blog articles.">
+  <title>Writing workspace · DraftForge AI</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to workspace</a>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand"><span class="brand-mark" aria-hidden="true">D</span>DraftForge AI</div>
+        <button class="menu-toggle button secondary" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
+      </div>
+      <nav id="navigation" aria-label="Workspace">
+        <button type="button" class="nav-button new-button" id="new-blog"><span aria-hidden="true">+</span> New Blog</button>
+        <button type="button" class="nav-button" id="my-drafts">My Drafts</button>
+        <section class="recent" aria-labelledby="recent-heading">
+          <h2 id="recent-heading">Recent Projects</h2>
+          <p id="recent-empty">Saved drafts will appear here.</p>
+          <ul class="draft-list" id="recent-list"></ul>
+        </section>
+        <button type="button" class="nav-button settings-button" id="open-settings">Settings</button>
+      </nav>
+    </aside>
+
+    <main id="main" tabindex="-1">
+      <header class="intro">
+        <h1>Turn your ideas into<br class="heading-break"> compelling blogs.</h1>
+        <p>Research, structure and write with AI.</p>
+      </header>
+
+      <div class="workspace">
+        <section class="card brief-card" aria-labelledby="brief-heading">
+          <header class="card-header">
+            <h2 id="brief-heading">Blog brief</h2>
+            <p>Give your article a direction.</p>
+          </header>
+          <form id="blog-form">
+            <div class="field">
+              <label for="topic">Blog topic <span class="required" aria-hidden="true">*</span></label>
+              <input id="topic" name="topic" maxlength="250" required placeholder="e.g. A beginner’s guide to urban gardening">
+            </div>
+            <div class="field">
+              <label for="audience">Target audience</label>
+              <input id="audience" name="audience" maxlength="500" placeholder="e.g. First-time gardeners">
+            </div>
+            <div class="field-row">
+              <div class="field">
+                <label for="tone">Writing tone</label>
+                <select id="tone" name="tone">
+                  <option>Professional</option>
+                  <option>Conversational</option>
+                  <option>Informative</option>
+                  <option>Persuasive</option>
+                  <option>Academic</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="word-count">Word count</label>
+                <select id="word-count" name="wordCount">
+                  <option>500</option>
+                  <option>800</option>
+                  <option selected>1000</option>
+                  <option>1500</option>
+                  <option>2000</option>
+                </select>
+              </div>
+            </div>
+            <div class="field">
+              <label for="research">Research material <span class="optional">Optional</span></label>
+              <textarea id="research" name="researchMaterial" maxlength="32000" rows="4" placeholder="Paste notes, excerpts, or source links"></textarea>
+            </div>
+            <button class="button primary generate" id="generate" type="submit">
+              <span class="spinner" aria-hidden="true" hidden></span>
+              <span>Generate Blog</span>
+            </button>
+            <button class="button secondary research-only" id="research-only" type="submit">
+              <span class="spinner" aria-hidden="true" hidden></span>
+              <span>Generate Research Brief</span>
+            </button>
+            <div id="generation-feedback">
+              <p id="generation-status" class="feedback" role="status">Generate a full blog or start with a research brief for review.</p>
+              <button class="button secondary stage-action" id="retry-generation" type="button" hidden>
+                <span class="spinner" aria-hidden="true" hidden></span>
+                <span id="retry-generation-label">Retry Generation</span>
+              </button>
+            </div>
+          </form>
+        </section>
+
+        <section class="card output-card" aria-labelledby="output-heading">
+          <header class="card-header">
+            <h2 id="output-heading">Output workspace</h2>
+            <ol class="workflow" aria-label="Generation progress">
+              <li id="research-stage"><span aria-hidden="true"></span>Research</li>
+              <li id="outline-stage"><span aria-hidden="true"></span>Outline</li>
+              <li id="writing-stage"><span aria-hidden="true"></span>Writing</li>
+              <li id="draft-stage"><span aria-hidden="true"></span>Final Draft</li>
+            </ol>
+          </header>
+          <div class="tabs" role="tablist" aria-label="Blog outputs">
+            <button type="button" role="tab" id="brief-tab" aria-controls="brief-panel" aria-selected="true">Research Brief</button>
+            <button type="button" role="tab" id="outline-tab" aria-controls="outline-panel" aria-selected="false" tabindex="-1">Blog Outline</button>
+            <button type="button" role="tab" id="final-tab" aria-controls="final-panel" aria-selected="false" tabindex="-1">Final Blog</button>
+          </div>
+          <section class="output-panel" id="brief-panel" role="tabpanel" aria-labelledby="brief-tab" tabindex="0">
+            <div class="empty output-empty" id="brief-empty">
+              <h3>No research brief yet</h3>
+              <p>Add a topic and generate a brief to review.</p>
+            </div>
+            <div class="generated-content" id="brief-content" hidden></div>
+            <button class="button primary stage-action" type="button" id="approve-brief" hidden>
+              <span class="spinner" aria-hidden="true" hidden></span>
+              <span>Approve Brief &amp; Generate Outline</span>
+            </button>
+          </section>
+          <section class="output-panel" id="outline-panel" role="tabpanel" aria-labelledby="outline-tab" tabindex="0" hidden>
+            <div class="empty output-empty" id="outline-empty">
+              <h3>No blog outline yet</h3>
+              <p>Review and approve the research brief to create an outline.</p>
+            </div>
+            <div class="generated-content" id="outline-content" hidden></div>
+            <button class="button primary stage-action" type="button" id="approve-outline" hidden>
+              <span class="spinner" aria-hidden="true" hidden></span>
+              <span>Approve Outline &amp; Generate Blog</span>
+            </button>
+          </section>
+          <section class="output-panel editor" id="final-panel" role="tabpanel" aria-labelledby="final-tab" hidden>
+            <label for="article">Article Markdown</label>
+            <textarea id="article" rows="12" placeholder="Write or paste your article here."></textarea>
+            <div class="editor-actions">
+              <button class="button secondary" type="button" id="copy" disabled>Copy</button>
+              <button class="button secondary" type="button" id="download" disabled>Download Markdown</button>
+            </div>
+          </section>
+          <footer class="output-footer">
+            <p id="draft-status" class="feedback" role="status">Drafts are saved in this browser.</p>
+            <button class="button secondary" type="button" id="save" disabled>Save Draft</button>
+          </footer>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <dialog id="drafts-dialog" aria-labelledby="drafts-heading">
+    <header class="dialog-header">
+      <h2 id="drafts-heading">My Drafts</h2>
+      <form method="dialog"><button class="button secondary">Close</button></form>
+    </header>
+    <p id="drafts-empty">Save a blog topic or article to start your draft library.</p>
+    <ul class="draft-list" id="all-drafts"></ul>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-heading">
+    <header class="dialog-header">
+      <h2 id="settings-heading">Settings</h2>
+      <form method="dialog"><button class="button secondary">Close</button></form>
+    </header>
+    <p>Set the writing preferences for new blogs in this browser.</p>
+    <form id="settings-form">
+      <div class="field-row">
+        <div class="field">
+          <label for="default-tone">Default tone</label>
+          <select name="tone" id="default-tone"></select>
+        </div>
+        <div class="field">
+          <label for="default-count">Default word count</label>
+          <select name="wordCount" id="default-count"></select>
+        </div>
+      </div>
+      <button class="button primary" type="submit">Save Settings</button>
+      <p id="settings-status" class="feedback" role="status"></p>
+    </form>
+  </dialog>
+</body>
+</html>

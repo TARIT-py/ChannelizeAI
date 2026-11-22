@@ -1,0 +1,504 @@
+const get = (id) => document.getElementById(id);
+const form = get('blog-form');
+const topic = get('topic');
+const article = get('article');
+const generate = get('generate');
+const generationStatus = get('generation-status');
+const generationFeedback = get('generation-feedback');
+const retryButton = get('retry-generation');
+let failedStage;
+const draftStatus = get('draft-status');
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+const menu = document.querySelector('.menu-toggle');
+const draftsDialog = get('drafts-dialog');
+const settingsDialog = get('settings-dialog');
+const settingsForm = get('settings-form');
+const defaults = { tone: 'Professional', wordCount: '1000' };
+const draftsKey = 'draftforge.drafts.v1';
+const settingsKey = 'draftforge.settings.v1';
+
+function readStorage(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+const storedDrafts = readStorage(draftsKey, []);
+let drafts = Array.isArray(storedDrafts) ? storedDrafts : [];
+let preferences = { ...defaults, ...readStorage(settingsKey, {}) };
+let activeDraftId = null;
+let savedSnapshot;
+let pendingRequest;
+let researchBrief = null;
+let outline = null;
+let generatedArticle = false;
+
+function feedback(element, message, isError = false) {
+  element.textContent = message;
+  element.dataset.error = String(isError);
+}
+
+function selectTab(selected, focus = false) {
+  for (const tab of tabs) {
+    const active = tab === selected;
+    tab.setAttribute('aria-selected', String(active));
+    tab.tabIndex = active ? 0 : -1;
+    get(tab.getAttribute('aria-controls')).hidden = !active;
+  }
+  if (focus) selected.focus();
+}
+
+for (const [index, tab] of tabs.entries()) {
+  tab.addEventListener('click', () => selectTab(tab));
+  tab.addEventListener('keydown', (event) => {
+    const destinations = {
+      ArrowLeft: (index + tabs.length - 1) % tabs.length,
+      ArrowRight: (index + 1) % tabs.length,
+      Home: 0,
+      End: tabs.length - 1,
+    };
+    if (!Object.hasOwn(destinations, event.key)) return;
+    event.preventDefault();
+    selectTab(tabs[destinations[event.key]], true);
+  });
+}
+
+function setMenu(open) {
+  menu.setAttribute('aria-expanded', String(open));
+  get('navigation').classList.toggle('is-open', open);
+}
+
+menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') === 'false'));
+get('navigation').addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+    setMenu(false);
+    menu.focus();
+  }
+});
+
+function readProject() {
+  return {
+    ...Object.fromEntries(new FormData(form)),
+    markdown: article.value,
+    researchBrief,
+    outline,
+    generatedArticle,
+  };
+}
+
+function updateActions() {
+  const hasArticle = Boolean(article.value.trim());
+  get('copy').disabled = !hasArticle;
+  get('download').disabled = !hasArticle;
+  get('save').disabled = !topic.value.trim() && !hasArticle;
+}
+
+function allowProjectChange() {
+  return savedSnapshot === JSON.stringify(readProject()) ||
+    window.confirm('Discard unsaved changes and switch projects?');
+}
+
+function showProject(project = null, focus = true) {
+  pendingRequest?.abort();
+  activeDraftId = project?.id ?? null;
+  failedStage = null;
+  retryButton.hidden = true;
+  form.reset();
+  topic.setCustomValidity('');
+  for (const [name, value] of Object.entries(project ?? preferences)) {
+    const field = form.elements.namedItem(name);
+    if (field) field.value = value;
+  }
+  article.value = project?.markdown ?? '';
+  researchBrief = project?.researchBrief ?? null;
+  outline = project?.outline ?? null;
+  generatedArticle = Boolean(project?.generatedArticle && article.value.trim());
+  renderWorkflow();
+  savedSnapshot = JSON.stringify(readProject());
+  form.append(generationFeedback);
+  feedback(generationStatus, researchBrief ? 'Research brief ready to review.' : 'Generate a full blog or start with a research brief for review.');
+  feedback(draftStatus, project ? 'Saved draft opened.' : 'Drafts are saved in this browser.');
+  selectTab(get(project?.markdown ? 'final-tab' : outline ? 'outline-tab' : 'brief-tab'));
+  updateActions();
+  setMenu(false);
+  if (focus) (project?.markdown ? article : topic).focus();
+}
+
+function renderDraftList(list, entries) {
+  list.replaceChildren();
+  for (const project of entries) {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = project.topic.trim() || 'Untitled blog';
+    button.addEventListener('click', () => {
+      if (!allowProjectChange()) return;
+      if (draftsDialog.open) draftsDialog.close();
+      showProject(project);
+    });
+    item.append(button);
+    list.append(item);
+  }
+}
+
+function renderDrafts() {
+  renderDraftList(get('recent-list'), drafts.slice(0, 4));
+  renderDraftList(get('all-drafts'), drafts);
+  get('recent-empty').hidden = drafts.length > 0;
+  get('drafts-empty').hidden = drafts.length > 0;
+}
+
+get('new-blog').addEventListener('click', () => {
+  if (allowProjectChange()) showProject();
+});
+get('my-drafts').addEventListener('click', () => draftsDialog.showModal());
+
+get('save').addEventListener('click', () => {
+  const project = { ...readProject(), id: activeDraftId ?? crypto.randomUUID() };
+  const updated = [project, ...drafts.filter((draft) => draft.id !== project.id)];
+
+  try {
+    localStorage.setItem(draftsKey, JSON.stringify(updated));
+    drafts = updated;
+    activeDraftId = project.id;
+    savedSnapshot = JSON.stringify(readProject());
+    renderDrafts();
+    feedback(draftStatus, 'Draft saved in this browser.');
+  } catch {
+    feedback(draftStatus, 'Could not save the draft. Check browser storage and try again.', true);
+  }
+});
+
+get('copy').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(article.value);
+    feedback(draftStatus, 'Article copied to clipboard.');
+  } catch {
+    feedback(draftStatus, 'Clipboard access is unavailable. Select and copy the article manually.', true);
+    article.select();
+  }
+});
+
+get('download').addEventListener('click', () => {
+  const name = topic.value.trim().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '');
+  const url = URL.createObjectURL(new Blob([article.value], { type: 'text/markdown;charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `${Array.from(name).slice(0, 48).join('') || 'draftforge-blog'}.md`;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  feedback(draftStatus, 'Markdown download started.');
+});
+
+for (const name of Object.keys(defaults)) {
+  const field = settingsForm.elements.namedItem(name);
+  field.replaceChildren(...Array.from(form.elements.namedItem(name).options, (option) => option.cloneNode(true)));
+}
+
+get('open-settings').addEventListener('click', () => {
+  for (const [name, value] of Object.entries(preferences)) {
+    settingsForm.elements.namedItem(name).value = value;
+  }
+  feedback(get('settings-status'), '');
+  settingsDialog.showModal();
+});
+
+settingsForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const updated = Object.fromEntries(new FormData(settingsForm));
+
+  try {
+    localStorage.setItem(settingsKey, JSON.stringify(updated));
+    preferences = updated;
+    feedback(get('settings-status'), 'Defaults saved for new blogs.');
+  } catch {
+    feedback(get('settings-status'), 'Could not save settings to browser storage.', true);
+  }
+});
+
+const generationStages = {
+  research: {
+    button: get('research-only'), stage: 'research-stage', tab: 'brief-tab',
+    key: 'researchBrief', name: 'Research brief', busy: 'Generating research brief…',
+  },
+  outline: {
+    button: get('approve-brief'), stage: 'outline-stage', tab: 'outline-tab',
+    key: 'outline', name: 'Blog outline', busy: 'Generating blog outline…',
+  },
+  generate: {
+    button: get('approve-outline'), stage: 'writing-stage', tab: 'final-tab',
+    key: 'article', name: 'Final blog', busy: 'Writing final blog…',
+  },
+};
+
+function appendText(container, tag, text) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  container.append(element);
+  return element;
+}
+
+function appendPoints(container, items) {
+  if (!items.length) return;
+  const list = document.createElement('ul');
+  for (const item of items) appendText(list, 'li', item);
+  container.append(list);
+}
+
+function renderBrief(container) {
+  appendText(container, 'h3', 'Supplied research');
+  if (researchBrief.suppliedFindings.length) {
+    appendText(container, 'p', 'Summary of your material.');
+    appendPoints(container, researchBrief.suppliedFindings);
+  } else {
+    appendText(container, 'p', 'No findings were extracted from supplied material.');
+  }
+  appendText(container, 'h3', 'AI-generated analysis and suggestions');
+  appendText(container, 'p', 'This material has not been independently verified.');
+  appendText(container, 'h4', 'Topic overview');
+  appendText(container, 'p', researchBrief.overview);
+  for (const [key, label] of Object.entries({
+    keyConcepts: 'Key concepts',
+    arguments: 'Important arguments',
+    supportingInformation: 'Potential supporting information',
+    researchGaps: 'Research gaps',
+    suggestedSources: 'Source types and leads to investigate',
+  })) {
+    appendText(container, 'h4', label);
+    if (researchBrief[key].length) appendPoints(container, researchBrief[key]);
+    else appendText(container, 'p', 'None identified.');
+  }
+}
+
+function renderOutline(container) {
+  appendText(container, 'h3', outline.title);
+  appendText(container, 'h4', 'Introduction');
+  appendText(container, 'p', outline.introduction);
+  for (const section of outline.sections) {
+    appendText(container, 'h4', section.heading);
+    appendPoints(container, section.keyPoints);
+    for (const subheading of section.subheadings) {
+      appendText(container, 'h5', subheading.heading);
+      appendPoints(container, subheading.keyPoints);
+    }
+  }
+  appendText(container, 'h4', 'Conclusion');
+  appendText(container, 'p', outline.conclusion);
+}
+
+function renderWorkflow() {
+  for (const [name, data, render] of [['brief', researchBrief, renderBrief], ['outline', outline, renderOutline]]) {
+    const container = get(`${name}-content`);
+    container.replaceChildren();
+    container.hidden = !data;
+    get(`${name}-empty`).hidden = Boolean(data);
+    get(`approve-${name}`).hidden = !data;
+    if (data) render(container);
+  }
+
+  const stages = [
+    ['research-stage', researchBrief], ['outline-stage', outline],
+    ['writing-stage', generatedArticle], ['draft-stage', generatedArticle],
+  ];
+  for (const [id, complete] of stages) {
+    const stage = get(id);
+    stage.classList.toggle('complete', Boolean(complete));
+    stage.querySelector('.stage-status')?.remove();
+    if (complete) appendText(stage, 'span', ' complete').className = 'stage-status';
+  }
+}
+
+async function readStageResponse(response, name) {
+  if (!response.headers.get('content-type')?.includes('application/x-ndjson')) {
+    return response.json();
+  }
+
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) throw new Error('The generation connection ended before a result arrived. Try again.');
+      buffer += value;
+      let newline;
+      while ((newline = buffer.indexOf('\n')) !== -1) {
+        const event = JSON.parse(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        if (event.type === 'retry') {
+          const seconds = Math.round(event.delayMs / 1000);
+          feedback(generationStatus, `${name}: Gemini is temporarily unavailable or rate limited. Retry ${event.attempt} of ${event.maxRetries} in about ${seconds} seconds…`);
+        } else if (event.type === 'error') {
+          throw new Error(event.error);
+        } else if (event.type === 'result') {
+          return event.data;
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function requestStage(stage, input, signal) {
+  const { key, stage: indicator, busy, name } = generationStages[stage];
+  get(indicator).setAttribute('aria-current', 'step');
+  feedback(generationStatus, busy);
+
+  try {
+    const response = await fetch(`/api/${stage}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json;q=0.9' },
+      body: JSON.stringify(input),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(100000)]),
+    });
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      const message = typeof data?.error === 'string' ? data.error : `Server returned HTTP ${response.status}.`;
+      throw new Error(message);
+    }
+    const data = await readStageResponse(response, name);
+    signal.throwIfAborted();
+    const result = data?.[key];
+    if (!result || typeof result !== 'object' ||
+        (stage === 'generate' && !result.markdown?.trim())) {
+      throw new Error('The server returned an incomplete result. Try again.');
+    }
+    return result;
+  } finally {
+    get(indicator).removeAttribute('aria-current');
+  }
+}
+
+async function runWorkflow(stages, button) {
+  if (pendingRequest) return;
+  const context = { topic: topic.value.trim(), audience: get('audience').value.trim() };
+  const researchMaterial = get('research').value;
+  const settings = { tone: get('tone').value, wordCount: Number(get('word-count').value) };
+  const controller = new AbortController();
+  pendingRequest = controller;
+
+  failedStage = null;
+  retryButton.hidden = button !== retryButton;
+  const controls = [generate, retryButton, ...Object.values(generationStages).map((entry) => entry.button)];
+  const spinner = button.querySelector('.spinner');
+  const statusHost = button === retryButton ? generationFeedback.parentElement : button.parentElement;
+  statusHost.append(generationFeedback);
+  for (const control of controls) control.disabled = true;
+  spinner.hidden = false;
+  article.readOnly = stages.includes('generate');
+
+  let current;
+  try {
+    for (const stage of stages) {
+      failedStage = stage;
+      current = generationStages[stage];
+      if (stage === 'research') {
+        researchBrief = await requestStage(stage, { ...context, researchMaterial }, controller.signal);
+        outline = null;
+        generatedArticle = false;
+      } else if (stage === 'outline') {
+        outline = await requestStage(stage, { ...context, researchBrief }, controller.signal);
+        generatedArticle = false;
+      } else {
+        const result = await requestStage(stage, { ...context, researchBrief, outline, ...settings }, controller.signal);
+        article.value = result.markdown;
+        generatedArticle = true;
+      }
+      renderWorkflow();
+      updateActions();
+      selectTab(get(current.tab), stage === stages.at(-1));
+    }
+
+    get(get(current.tab).getAttribute('aria-controls')).append(generationFeedback);
+    const messages = {
+      research: 'Research brief ready. Review it before generating the outline.',
+      outline: 'Outline ready. Review it before generating the article.',
+      generate: 'Article ready to edit, save, or export.',
+    };
+    failedStage = null;
+    retryButton.hidden = true;
+    feedback(generationStatus, messages[stages.at(-1)]);
+  } catch (error) {
+    if (controller.signal.aborted) return;
+    let message = error.message;
+    if (error.name === 'TimeoutError') message = 'The request timed out. Try again.';
+    if (error instanceof TypeError) message = 'Could not complete the request. Check that DraftForge is running and try again.';
+    feedback(generationStatus, `${current.name} failed. ${message}`, true);
+    get('retry-generation-label').textContent = `Retry ${current.name.toLowerCase()}`;
+    retryButton.hidden = false;
+  } finally {
+    pendingRequest = null;
+    for (const control of controls) control.disabled = false;
+    spinner.hidden = true;
+    article.readOnly = false;
+  }
+}
+
+form.addEventListener('input', (event) => {
+  if (event.target === topic) topic.setCustomValidity('');
+  if (['topic', 'audience', 'researchMaterial'].includes(event.target.name) && (pendingRequest || researchBrief)) {
+    pendingRequest?.abort();
+    failedStage = null;
+    retryButton.hidden = true;
+    researchBrief = null;
+    outline = null;
+    generatedArticle = false;
+    renderWorkflow();
+    form.append(generationFeedback);
+    feedback(generationStatus, 'The blog brief changed. Generate a new research brief to continue.');
+  } else if (['tone', 'wordCount'].includes(event.target.name) && pendingRequest) {
+    pendingRequest.abort();
+    failedStage = null;
+    retryButton.hidden = true;
+    form.append(generationFeedback);
+    feedback(generationStatus, 'Writing settings changed. Run generation again to use the new settings.');
+  }
+  updateActions();
+});
+
+article.addEventListener('input', () => {
+  if (!article.value.trim() && generatedArticle) {
+    generatedArticle = false;
+    renderWorkflow();
+  }
+  updateActions();
+});
+
+function mayReplaceArticle() {
+  return !article.value.trim() || window.confirm('Replace the current article if generation succeeds?');
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (pendingRequest) return;
+  if (!topic.value.trim()) {
+    topic.setCustomValidity('Enter a blog topic.');
+    topic.reportValidity();
+    return;
+  }
+
+  if (event.submitter === get('research-only')) {
+    runWorkflow(['research'], event.submitter);
+  } else if (mayReplaceArticle()) {
+    runWorkflow(['research', 'outline', 'generate'], generate);
+  }
+});
+
+get('approve-brief').addEventListener('click', () => {
+  if (researchBrief) runWorkflow(['outline'], get('approve-brief'));
+});
+
+get('approve-outline').addEventListener('click', () => {
+  if (outline && !pendingRequest && mayReplaceArticle()) runWorkflow(['generate'], get('approve-outline'));
+});
+
+retryButton.addEventListener('click', () => {
+  if (failedStage && !pendingRequest) runWorkflow([failedStage], retryButton);
+});
+
+renderDrafts();
+showProject(null, false);

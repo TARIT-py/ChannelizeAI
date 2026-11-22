@@ -1,0 +1,126 @@
+import dotenv from 'dotenv';
+import express from 'express';
+import { fileURLToPath } from 'node:url';
+import { createGenerator } from './generation.js';
+import { GatewayError } from './validation.js';
+import { addLiveReload } from './dev-reload.js';
+
+const localEnv = dotenv.config({
+  path: fileURLToPath(new URL('../.env', import.meta.url)),
+  quiet: true,
+});
+
+const port = Number(process.env.PORT ?? 3000);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error('PORT must be an integer between 1 and 65535.');
+  process.exit(1);
+}
+
+const app = express();
+const api = express.Router();
+const generate = createGenerator(
+  localEnv.parsed?.GEMINI_API_KEY?.trim(),
+  process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
+);
+
+app.disable('x-powered-by');
+
+api.get('/health', (_request, response) => {
+  response.json({ status: 'ok' });
+});
+
+const json = express.json({ limit: '256kb' });
+
+for (const [stage, paths] of Object.entries({
+  research: ['/research', '/research-brief'],
+  outline: ['/outline'],
+  generate: ['/generate', '/article'],
+})) {
+  api.post(paths, json, async (request, response) => {
+    if (!request.is('application/json')) {
+      throw new GatewayError(415, 'UNSUPPORTED_MEDIA_TYPE', 'Send application/json.');
+    }
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    response.once('close', abort);
+    const progress = request.accepts(['json', 'application/x-ndjson']) === 'application/x-ndjson';
+    const sendEvent = (event) => {
+      if (response.destroyed) return;
+      if (!response.headersSent) {
+        response.type('application/x-ndjson').set('Cache-Control', 'no-store');
+      }
+      response.write(JSON.stringify(event) + '\n');
+    };
+
+    try {
+      const result = await generate(stage, request.body, {
+        signal: controller.signal,
+        onRetry: progress ? (retry) => sendEvent({ type: 'retry', ...retry }) : undefined,
+      });
+      if (controller.signal.aborted) return;
+      if (response.headersSent) {
+        sendEvent({ type: 'result', data: result });
+        response.end();
+      } else {
+        response.json(result);
+      }
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (!response.headersSent) throw error;
+      const failure = error instanceof GatewayError
+        ? { error: error.message, code: error.code, status: error.status }
+        : { error: 'Internal server error.', status: 500 };
+      sendEvent({ type: 'error', ...failure });
+      response.end();
+    } finally {
+      response.off('close', abort);
+    }
+  });
+}
+
+api.use((_request, response) => {
+  response.status(404).json({ error: 'API route not found.' });
+});
+
+app.use('/api', api);
+const publicDirectory = fileURLToPath(new URL('../public', import.meta.url));
+const liveReload = process.argv.includes('--live-reload') && process.env.NODE_ENV !== 'production';
+if (liveReload) addLiveReload(app, publicDirectory);
+app.use(express.static(publicDirectory));
+app.use((_request, response) => {
+  response.status(404).type('text').send('Page not found.');
+});
+
+app.use((error, _request, response, next) => {
+  if (response.headersSent) {
+    return next(error);
+  }
+
+  if (error instanceof GatewayError) {
+    return response.status(error.status).json({ error: error.message, code: error.code });
+  }
+
+  const status = error.status;
+  if (Number.isInteger(status) && status >= 400 && status < 500) {
+    const messages = {
+      400: 'Invalid request. Check that the body contains valid JSON.',
+      413: 'Request body is too large.',
+      415: 'Unsupported request encoding or character set.',
+    };
+    return response.status(status).json({ error: messages[status] ?? 'Request rejected.' });
+  }
+
+  console.error('Unexpected request error:', error.code ?? error.name);
+  response.status(500).json({ error: 'Internal server error.' });
+});
+
+const server = app.listen(port, '127.0.0.1');
+
+server.on('listening', () => {
+  console.log(`DraftForge AI is running at http://127.0.0.1:${port}`);
+});
+
+server.on('error', (error) => {
+  console.error(`Could not start DraftForge AI on port ${port}: ${error.message}`);
+  process.exitCode = 1;
+});
