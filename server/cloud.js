@@ -120,6 +120,16 @@ export function createCloud(env) {
       clear(response, 'session');
       throw unauthorized();
     }
+    const active = await provider('/rest/v1/rpc/draftforge_session_active', {
+      method: 'POST', token: state.access, body: {},
+    });
+    if (!active.ok || typeof active.data !== 'boolean') {
+      throw new GatewayError(503, 'SESSION_CHECK_UNAVAILABLE', 'Could not verify the session. Try again.');
+    }
+    if (!active.data) {
+      clear(response, 'session');
+      throw unauthorized();
+    }
     return { id: user.data.id, email: user.data.email, token: state.access };
   }
 
@@ -156,9 +166,22 @@ export function createCloud(env) {
       }
       if (action === 'logout') {
         const state = readCookie(request, 'session');
+        if (state) {
+          let user;
+          try {
+            user = await authorize(request, response, state.recovery);
+          } catch (error) {
+            if (error.status !== 401) throw error;
+          }
+          if (user) {
+            const result = await provider('/auth/v1/logout?scope=local', { token: user.token, method: 'POST' });
+            if (!result.ok && result.status !== 401) {
+              throw new GatewayError(503, 'LOGOUT_UNAVAILABLE', 'Could not end the session. Try again.');
+            }
+          }
+        }
         clear(response, 'session');
         clear(response, 'pending');
-        if (state?.access) await provider('/auth/v1/logout?scope=local', { token: state.access, method: 'POST' }).catch(() => null);
         return response.json({ ok: true });
       }
       if (action === 'password') {

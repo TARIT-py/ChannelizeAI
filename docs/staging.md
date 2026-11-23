@@ -13,22 +13,48 @@
 
 ## Architecture
 
-The browser uses same-origin Express routes. In cloud mode Express exchanges Supabase Auth credentials and PKCE codes server-side and stores provider tokens in authenticated-encrypted HttpOnly cookies. Express calls PostgREST with the authenticated Supabase token. HTTPS uses Secure, host-only cookies. The hosted API checks the session and Origin on mutations. Gemini stays behind Express with the same response contracts and backoff.
+The browser uses same-origin Express routes. In cloud mode Express exchanges Supabase Auth credentials and PKCE codes server-side and stores provider tokens in authenticated-encrypted HttpOnly cookies. Express calls PostgREST with the authenticated Supabase token. HTTPS uses Secure, host-only cookies. Each protected request verifies that its provider session still exists. A signed-out cookie cannot be replayed while its old access token is unexpired. The hosted API checks the session and Origin on mutations. Gemini stays behind Express with the same response contracts and backoff.
 
 Supabase Auth owns user identities. [The migration](../supabase/migrations/202611220001_projects.sql) stores the working document as JSONB under a relational owner, with an immutable version appended on each save. The document carries the brief fields, research material, generated research, outline and Markdown. Changes use optimistic versions. RLS scopes projects and version reads to their owners. Gemini usage reservations serialize requests per account and limit generation to six operations per minute and 60 per day.
 
+## Run locally without external credentials
+
+- **Local workspace:** Use Node 22 or newer, run `npm ci` and `npm run dev`, and open [the local workspace](http://127.0.0.1:3000). Browser drafts, editing, backup, and exports work without Supabase. Gemini generation needs a Gemini key.
+- **Offline integration tests:** Run `npm run test:integration` to exercise auth against a loopback fixture, apply the migrations in embedded PostgreSQL, and test exports and draft preflight. No account, Docker, or secrets are required.
+- **Full local Supabase:** Install Docker and a current Supabase CLI, then run `supabase start` at the project root. The CLI applies the migrations. Use the API URL and publishable key emitted by that **local** stack, set `DRAFTFORGE_MODE=cloud`, set `APP_ORIGIN=http://127.0.0.1:3000`, and generate a private `SESSION_SECRET`. Start DraftForge and open the exact configured origin. Read confirmation and recovery mail in the local Mailpit URL shown by `supabase status`. Hosted credentials and SMTP are unnecessary for this option.
+
+### Migration commands
+
+Run `npm run db:verify` to apply and check every SQL migration in an isolated embedded database. For an approved hosted target, confirm the Supabase project reference, make a database backup, and use `supabase link --project-ref YOUR_PROJECT_REF`, `supabase db push --dry-run`, then `supabase db push`. Use Supabase CLI login or a private `SUPABASE_ACCESS_TOKEN`. Supply the database password privately if prompted. Never run a database reset against staging.
+
 ## External setup
 
-1. Create or identify a dedicated Supabase staging project. Apply the migration in the SQL Editor or through a linked Supabase CLI. Establish backups and rehearse restoring them before migrating important projects.
+1. Create or identify a dedicated Supabase staging project. Apply both SQL migrations in filename order in the SQL Editor, or through a linked Supabase CLI. Apply them before deploying the updated app because session verification depends on the second migration. Establish backups and rehearse restoring them before migrating important projects.
 2. Enable email/password authentication, require email confirmation, and configure SMTP for actual test recipients. Set the site URL to the staging HTTPS origin and allowlist its exact `/auth/callback` URL. Use confirmation and recovery email flows that redirect to the application with a PKCE code. Open the link in the browser that initiated the request.
 3. Create two distinct verified staging test accounts. Put both emails in the staging allowlist. Keep their passwords out of Git and chat.
 4. Authorize GitHub access in Render and provision the Blueprint only after its plan is approved. Set `APP_ORIGIN` to the exact HTTPS origin, and configure `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `STAGING_ALLOWED_EMAILS`, a fresh staging `GEMINI_API_KEY`, and a 32-byte random `SESSION_SECRET` encoded as 64 hex characters. Generate the session secret privately. A Supabase service-role key is unnecessary. The Blueprint disables automatic deploys and uses Node 22 and `/api/health`.
 5. Verify DNS and TLS. Disable the default Render subdomain after the custom domain works. Staging accounts must be allowlisted. If the perimeter must also hide the account page and static assets, add an ingress access gate before provisioning.
 6. Verify email signup and recovery, session refresh and revocation, authenticated project persistence across devices, and cross-account denial. Roll back the app to a compatible release if needed. Use the separate database restore procedure for data recovery.
 
+### External values to supply
+
+| Where | Value |
+| --- | --- |
+| Render environment | `APP_ORIGIN` is the exact HTTPS origin with no path. |
+| Supabase project API settings to Render | `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from the same staging project. Use the publishable key. |
+| Render secret | `SESSION_SECRET`, a fresh value from `openssl rand -hex 32`. Rotating it invalidates existing DraftForge cookies. |
+| Render secret | `GEMINI_API_KEY`, a dedicated staging key. `GEMINI_MODEL` is optional. |
+| Render staging allowlist | `STAGING_ALLOWED_EMAILS`, a comma-separated list of approved verified accounts. |
+| Supabase Auth URL settings | Site URL equal to `APP_ORIGIN` and exact allowed callback `APP_ORIGIN/auth/callback`. Use the confirmation URL in signup and recovery email templates so Supabase returns a PKCE code. |
+| Supabase SMTP settings | SMTP host, port, username, password, verified sender address and sender name. |
+| Deployment administration | Supabase project reference and database access for migration. Render GitHub repository authorization, plan approval, and DNS access for the chosen domain. |
+| Optional hosted acceptance test | `DRAFTFORGE_CLOUD_URL` and the two account email/password pairs listed under Verification. Keep them in a private test environment. |
+
+The Blueprint sets the operating mode, staging flag and Node version. Render supplies `PORT`. Neither a database URL nor a service-role key is needed by the application.
+
 ## Browser draft migration
 
-At the original browser origin, open **My Drafts → Back Up Projects** and retain the downloaded JSON. In the signed-in cloud workspace, select **My Drafts → Import Draft Backup**. Review the confirmation and the counts for added, existing, and failed entries. Re-importing the same legacy IDs does not overwrite cloud changes. The browser records and the backup remain available. **Back Up Projects** exports the current saved projects, and **Back Up Browser Drafts** exports the local records on the current origin. Database backups cover server-side version history.
+At the original browser origin, open **My Drafts → Back Up Projects** and retain the downloaded JSON. Run `npm run drafts:check -- /path/to/draftforge-projects.json` for a read-only preflight that checks format, project fields, duplicates and upload size. In the signed-in cloud workspace, select **My Drafts → Import Draft Backup**. Review the confirmation and the counts for added, existing, and failed entries. Re-importing the same legacy IDs does not overwrite cloud changes. The browser records and the backup remain available. **Back Up Projects** exports the current saved projects, and **Back Up Browser Drafts** exports the local records on the current origin. Database backups cover server-side version history.
 
 ## Verification commands
 

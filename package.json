@@ -13,7 +13,9 @@
     "test:live": "node --test tests/live/gemini.test.js",
     "test:integration": "node --test tests/integration/*.test.js",
     "test:cloud:live": "node --test tests/live/cloud.test.js",
-    "test:cross-browser": "npm run build:editor && playwright test"
+    "test:cross-browser": "npm run build:editor && playwright test",
+    "drafts:check": "node scripts/check-draft-backup.js",
+    "db:verify": "node --test tests/integration/database.test.js"
   },
   "keywords": [],
   "author": "",

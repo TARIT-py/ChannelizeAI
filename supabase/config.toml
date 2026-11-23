@@ -1,0 +1,18 @@
+# Local Supabase CLI settings. Hosted Auth settings are configured separately.
+project_id = "draftforge-ai"
+
+[db.seed]
+enabled = false
+
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:3000"
+additional_redirect_urls = ["http://127.0.0.1:3000/auth/callback"]
+jwt_expiry = 900
+enable_refresh_token_rotation = true
+enable_signup = true
+minimum_password_length = 12
+
+[auth.email]
+enable_signup = true
+enable_confirmations = true

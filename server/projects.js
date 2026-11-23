@@ -6,7 +6,7 @@ const invalid = () => new GatewayError(400, 'INVALID_PROJECT', 'The project cont
 const missing = () => new GatewayError(404, 'PROJECT_NOT_FOUND', 'Project not found.');
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-function clean(value) {
+export function validateProjectDocument(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw invalid();
   const document = {};
   for (const [key, limit] of Object.entries({
@@ -57,7 +57,7 @@ export function addProjectRoutes(api, cloud, json) {
   });
 
   api.post('/projects', json, async (request, response) => {
-    const document = clean(request.body?.project);
+    const document = validateProjectDocument(request.body?.project);
     const legacy = request.body.legacyId;
     if (legacy !== undefined && (typeof legacy !== 'string' || !legacy || legacy.length > 250)) throw invalid();
     const rows = await query(request, path + '?' + selection + (legacy ? '&on_conflict=owner_id,legacy_id' : ''), {
@@ -86,7 +86,7 @@ export function addProjectRoutes(api, cloud, json) {
     if (!uuid.test(id)) throw missing();
     const version = request.body?.version;
     if (!Number.isSafeInteger(version) || version < 1) throw invalid();
-    const document = clean(request.body.project);
+    const document = validateProjectDocument(request.body.project);
     const [row] = await query(request, path + '?' + selection + '&id=eq.' + id + '&version=eq.' + version, {
       method: 'PATCH', body: { document }, headers: { Prefer: 'return=representation' },
     });

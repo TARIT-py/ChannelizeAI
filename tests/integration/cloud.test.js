@@ -25,6 +25,7 @@ test('cloud HTTP boundary protects the workspace and supports PKCE account flows
   const emails = new Map([['alice-token', 'alice@example.test'], ['bob-token', 'bob@example.test'], ['recovery-token', 'alice@example.test']]);
   const session = (access_token) => ({ access_token, refresh_token: access_token + '-refresh', expires_in: 3600 });
   let updatedPassword = false;
+  const revoked = new Set();
 
   const provider = createServer(async (request, response) => {
     const url = new URL(request.url, origin);
@@ -54,7 +55,13 @@ test('cloud HTTP boundary protects the workspace and supports PKCE account flows
       if (request.method === 'PUT') updatedPassword = token === 'recovery-token' && data.password === 'Updated password 123';
       return send(200, { id: token === 'bob-token' ? otherOwner : owner, email: emails.get(token) });
     }
-    if (url.pathname === '/auth/v1/logout') return send(204);
+    if (url.pathname === '/rest/v1/rpc/draftforge_session_active' && emails.has(token)) {
+      return send(200, !revoked.has(token));
+    }
+    if (url.pathname === '/auth/v1/logout') {
+      revoked.add(token);
+      return send(204);
+    }
     if (url.pathname === '/rest/v1/projects' && emails.has(token)) {
       if (token !== 'alice-token') return send(200, []);
       if (request.method === 'PATCH' && url.searchParams.get('version') !== 'eq.1') return send(200, []);
@@ -130,5 +137,6 @@ test('cloud HTTP boundary protects the workspace and supports PKCE account flows
   assert.equal((await request('/auth/password', { cookie: resetCookie, body: { password: 'Updated password 123' } })).status, 200);
   assert.equal(updatedPassword, true);
   const logout = await request('/auth/logout', { cookie: alice, method: 'POST' });
+  assert.equal((await request('/api/projects', { cookie: alice })).status, 401);
   assert.ok(logout.headers.getSetCookie().some((cookie) => cookie.startsWith('df-session=;')));
 });

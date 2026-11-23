@@ -1,4 +1,5 @@
 import { cloudMode, cloudRequest } from './cloud-projects.js';
+import { backupSizeLimit, parseDraftBackup } from './draft-backup.js';
 
 const storageKey = 'draftforge.drafts.v1';
 const collator = new Intl.Collator(document.documentElement.lang, { sensitivity: 'base', numeric: true });
@@ -343,13 +344,8 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
     importing = true;
     get('import-projects').disabled = true;
     try {
-      if (file.size > 20000000) throw new Error('Choose a backup under 20 MB.');
-      const backup = JSON.parse(await file.text());
-      const projects = Array.isArray(backup) ? backup : backup?.format === 'draftforge-backup-v1' ? backup.projects : null;
-      if (!Array.isArray(projects) || !projects.length || projects.length > 500 ||
-          projects.some((project) => typeof project?.id !== 'string' || !project.id || project.id.length > 250)) {
-        throw new Error('Choose a DraftForge backup containing 1 to 500 saved drafts with valid IDs.');
-      }
+      if (file.size > backupSizeLimit) throw new Error('Choose a backup under 20 MB.');
+      const projects = parseDraftBackup(await file.text());
       if (!window.confirm('Import ' + projects.length + ' projects into your account? Original drafts remain in the backup.')) return;
       let added = 0;
       let skipped = 0;
