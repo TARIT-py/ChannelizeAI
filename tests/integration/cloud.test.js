@@ -5,10 +5,33 @@ import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
+import { createCloud } from '../../server/cloud.js';
 
 const owner = '00000000-0000-4000-8000-000000000001';
 const otherOwner = '00000000-0000-4000-8000-000000000002';
 const project = '00000000-0000-4000-8000-000000000011';
+
+test('production cloud settings require HTTPS and reject privileged keys without disclosing values', () => {
+  const env = {
+    NODE_ENV: 'production',
+    APP_ORIGIN: 'https://draftforge.example.test',
+    SUPABASE_URL: 'https://database.example.test',
+    SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test',
+    SESSION_SECRET: 'ab'.repeat(32),
+  };
+  const legacyKey = (role) => 'test.' + Buffer.from(JSON.stringify({ role })).toString('base64url') + '.test';
+  assert.ok(createCloud(env));
+  assert.ok(createCloud({ ...env, SUPABASE_PUBLISHABLE_KEY: legacyKey('anon') }));
+  for (const key of ['sb_secret_fixture', legacyKey('service_role'), 'wrong-format']) {
+    assert.throws(() => createCloud({ ...env, SUPABASE_PUBLISHABLE_KEY: key }), {
+      message: 'SUPABASE_PUBLISHABLE_KEY must be a publishable or legacy anon key.',
+    });
+  }
+  assert.throws(() => createCloud({ ...env, APP_ORIGIN: 'http://127.0.0.1:3000' }), /Use HTTPS origins/);
+  assert.throws(() => createCloud({ ...env, SUPABASE_URL: 'malformed-private-input' }), {
+    message: 'SUPABASE_URL must be a valid URL.',
+  });
+});
 
 async function listen(server) {
   server.listen(0, '127.0.0.1');

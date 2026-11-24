@@ -5,6 +5,23 @@ const digest = (value) => createHash('sha256').update(value).digest();
 const invalid = () => new GatewayError(400, 'BAD_AUTH_INPUT', 'Check the email address and password.');
 const unauthorized = () => new GatewayError(401, 'SIGN_IN_REQUIRED', 'Sign in to continue.');
 
+function parseConfiguredUrl(value, name) {
+  try {
+    return new URL(value);
+  } catch {
+    throw new Error(name + ' must be a valid URL.');
+  }
+}
+
+function legacyKeyRole(key) {
+  if (key.split('.').length !== 3) return null;
+  try {
+    return JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString())?.role;
+  } catch {
+    return null;
+  }
+}
+
 export function createCloud(env) {
   const enabled = env.DRAFTFORGE_MODE === 'cloud' || env.NODE_ENV === 'production';
   if (!enabled) return null;
@@ -13,8 +30,13 @@ export function createCloud(env) {
       !SESSION_SECRET || !/^[a-f0-9]{64}$/i.test(SESSION_SECRET)) {
     throw new Error('Cloud mode needs SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, APP_ORIGIN and a 32-byte hex SESSION_SECRET.');
   }
-  const url = new URL(SUPABASE_URL);
-  const origin = new URL(APP_ORIGIN);
+  const keyRole = legacyKeyRole(SUPABASE_PUBLISHABLE_KEY);
+  if (SUPABASE_PUBLISHABLE_KEY.startsWith('sb_secret_') || keyRole === 'service_role' ||
+      (env.NODE_ENV === 'production' && !/^sb_publishable_[A-Za-z0-9_-]+$/.test(SUPABASE_PUBLISHABLE_KEY) && keyRole !== 'anon')) {
+    throw new Error('SUPABASE_PUBLISHABLE_KEY must be a publishable or legacy anon key.');
+  }
+  const url = parseConfiguredUrl(SUPABASE_URL, 'SUPABASE_URL');
+  const origin = parseConfiguredUrl(APP_ORIGIN, 'APP_ORIGIN');
   const secure = origin.protocol === 'https:';
   if (url.pathname !== '/' || origin.pathname !== '/' || url.search || origin.search ||
       url.hash || origin.hash || url.username || url.password || origin.username || origin.password ||

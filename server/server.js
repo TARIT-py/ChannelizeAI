@@ -8,10 +8,13 @@ import { addLiveReload } from './dev-reload.js';
 import { createCloud } from './cloud.js';
 import { addProjectRoutes, reserveGeneration } from './projects.js';
 
-dotenv.config({
-  path: fileURLToPath(new URL('../.env', import.meta.url)),
-  quiet: true,
-});
+const hosted = process.env.NODE_ENV === 'production';
+if (!hosted) {
+  dotenv.config({
+    path: fileURLToPath(new URL('../.env', import.meta.url)),
+    quiet: true,
+  });
+}
 
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -21,15 +24,19 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 
 const app = express();
 const api = express.Router();
+const geminiKey = process.env.GEMINI_API_KEY?.trim();
+if (hosted && !geminiKey) {
+  console.error('Production requires GEMINI_API_KEY.');
+  process.exit(1);
+}
 const generate = createGenerator(
-  process.env.GEMINI_API_KEY?.trim(),
+  geminiKey,
   process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
 );
 
 app.disable('x-powered-by');
 
 const cloud = createCloud(process.env);
-const hosted = process.env.NODE_ENV === 'production';
 if (hosted) app.set('trust proxy', 1);
 
 const liveReload = !cloud && process.argv.includes('--live-reload') && !hosted;

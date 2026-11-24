@@ -49,3 +49,5 @@ Nodemon is pinned to `3.1.11` to retain the existing watcher while avoiding the 
 ## Cloud mode and staging
 
 The app defaults to the existing local workflow outside production. Cloud mode adds Supabase accounts, project storage and version history, and Gemini usage limits. See [the staging runbook](docs/staging.md) for setup, browser draft migration and the hosted acceptance checklist.
+
+For public HTTPS hosting, follow the [production deployment guide](DEPLOYMENT.md).

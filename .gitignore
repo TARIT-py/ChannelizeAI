@@ -1,7 +1,11 @@
 node_modules/
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
 dist/
 build/
 .DS_Store
