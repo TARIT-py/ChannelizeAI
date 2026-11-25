@@ -1,0 +1,102 @@
+# DraftForge AI quality assurance report
+
+25 November 2026
+
+## Executive summary
+
+**Not ready for a public production deployment.** The Chromium workspace and local server are ready for a controlled demonstration using saved documents. Live Gemini completed two full research-to-article runs and all five paragraph actions. One live research case still failed after retries, so a demonstration that depends on every live request succeeding has a known risk. Hosted authentication, account isolation, and direct Supabase Data API behavior remain release gates. No production data was changed.
+
+## Architecture and coverage
+
+The audit followed the static HTML and shared CSS through vanilla JavaScript workspace, account, project library, browser backup, editor, paragraph revision, and appearance modules. ProseMirror supplies the rich editor and Markdown parser. The Express server serves the UI and routes requests through validation, cloud authentication, and project or generation handlers. The Gemini SDK stays server-side. Cloud project documents and version snapshots are stored in Supabase Postgres. Three ordered migrations establish ownership, version triggers, generation usage and active-session enforcement. Render has separate public and restricted staging blueprints, and GitHub Actions builds with runtime dependencies and runs offline regressions.
+
+| Test | Status | Evidence |
+| --- | --- | --- |
+| Application startup and frontend assets | PASS | Local server returned health and loaded the dashboard and lazy editor. The request regression checked the CSP and absence of production reload, source, and environment-file routes. |
+| Development live reload | PASS | An isolated copy used Nodemon and Chromium. Verified one initial event connection, an updated DOM after editing the frontend, an automatic reload after the backend restart, and no idle reload. |
+| Navigation, tabs, settings and appearance | PASS | Desktop sidebar collapse and recent-project focus, keyboard skip and Escape, mobile menu, tab switching, light/dark switching, modal closing, and reduced motion exercised in Chromium. |
+| Responsive interface | PASS | Layout checked across 320, 390, 768, 850, 1024, and 1440 px. Account form modes and draft/history controls were exercised on mobile. |
+| Authentication | PASS locally | Express against a Supabase Auth fixture exercised registration callback, invalid credentials, staging allowlist, valid sign-in, protected requests, recovery and password change, logout and prior-cookie rejection. The browser exercised the four account forms separately. |
+| Hosted authentication, SMTP, and direct Data API | BLOCKED | Both hosted suites were skipped. No staging URL, Supabase configuration, or verified accounts were available. Local Docker was unavailable. |
+| Research generation | FAIL for one live case | Seven valid inputs returned 200, one returned 503 after retries, and both invalid inputs returned the expected 400. The separate smoke run also produced usable research. |
+| Outline generation | PASS live | Both complete runs passed an actual generated brief into the outline endpoint. Reviewed outline used ordered sections, subsections and a conclusion plan. |
+| Article generation and four-stage status | PASS in sampled runs | Two live research-to-article runs passed. The reviewed 500-word article was about 492 words and used the approved section plan. Chromium verified completed states for all four stages and retained the existing editor document during a failed stage. |
+| Paragraph revision | PASS live and locally | Improve, simplify, expand, shorten and tone returned HTTP 200. Chromium verified review-before-apply, a single targeted paragraph, saving, refreshing, reopening and exporting the result. |
+| Provider failures and retry | PASS in controlled cases | Fixture covered invalid credentials, empty candidates, malformed JSON, wrong schema, 429 and 503 backoff, permanent 403 with manual retry, and a browser network interruption. The test confirmed redaction in the response, and the fixture server log showed the configured fake key redacted. |
+| Form and API validation | PASS in tested cases | Blank and 251-character topics rejected. A 270,000-character request returned 413. Invalid generation and revision bodies returned 400. Anonymous and foreign-origin requests in cloud mode were denied. |
+| Multiple drafts | PASS | Created five UUID drafts, generated the first three through the fixture, edited all five independently, refreshed and reopened all five. Also exercised Save As New, double-click protection, rename, duplicate, and cancel/confirm delete. |
+| Draft backup and compatibility | PASS locally | Downloaded and parsed a browser backup. Existing browser draft survived create, duplicate and delete. The backup preflight exercised legacy and current formats. Hosted import and repeat-import behavior were reviewed in code only. |
+| Version history and stale saves | PASS locally | Embedded PostgreSQL checked automatic version increment, preserved earlier versions, and rejection of a stale edit. Chromium exercised restoring a past version with the existing PATCH route using a fixture. |
+| Database persistence and user isolation | PASS locally | Embedded PostgreSQL applied all three migrations. Created multiple same-owner UUID records and verified independent update and delete. A second account could not read, update, or delete the first account's records or read its versions. Fixture-backed HTTP verified that projects survived logout and sign-in. |
+| Expired and revoked sessions | PASS locally | Embedded PostgreSQL verified malformed session identity, wrong owner, missing session and explicit expiry. Project data and generation RPCs were denied after revocation. Hosted JWT replay was blocked by missing staging configuration. |
+| Generation limits and usage | PASS locally | Exercised one in-flight job, reservation and completion, quota isolation by owner, the seventh request in a minute and 61st in a 24-hour window. Seeded usage rows only in the isolated database. An unsuccessful generation counted toward usage. |
+| Markdown and clipboard | PASS | Compared the complete downloaded Markdown and Chromium clipboard with the editor contents. Reopened and re-exported a revised article. |
+| PDF export | PASS in Chromium | Opened the generated PDF with macOS PDFKit. Verified the title, section heading, list items, quote, accented characters, currency, code line break, and link annotation. The OS print dialog was outside this test. |
+| DOCX export | PASS after fix | Inspected the actual Word package, heading style, bold/italic marks, numbering, quotation border, external link, Unicode, and multiline code with a blank line. |
+| Security review | PASS within local scope | Checked the credential boundary, request sizes, cookie flags, active-session RLS, cross-origin request rejection, and dependency advisories. No claims are made about security of a hosted deployment. |
+| Firefox UI | BLOCKED | The macOS Playwright browser could not create its temporary profile. One API-only case under the Firefox project passed independently of the browser launch. |
+
+## Live Gemini assessment
+
+Used the locally configured key with `gemini-3.5-flash-lite` and synthetic inputs. The request matrix made 17 visits to local API endpoints, including two validation cases that did not call Gemini. A separate repo smoke test exercised all three generation endpoints.
+
+| Case | HTTP | Time |
+| --- | ---: | ---: |
+| Research, simple topic | 200 | 6.29 s |
+| Research, technical vector-clock topic | 200 | 6.76 s |
+| Research, broad public-library topic | 200 | 16.50 s |
+| Research, seed-library brief for middle-school volunteers | 200 | 11.15 s |
+| Research, supplied fictional workshop material | 200 | 6.66 s |
+| Research, minimal handwriting topic | 503 | 35.77 s |
+| Research, ambiguous Mercury topic | 200 | 17.60 s |
+| Research, café typography, quotes and euro symbol | 200 | 43.40 s |
+| Research, blank / overlong topic | 400 / 400 | 2 / 1 ms |
+| Outline from approved brief | 200 | 7.52 s |
+| Article from approved brief and outline | 200 | 26.17 s |
+| Revision, improve / simplify / expand / shorten / tone | 200 each | 1.63 / 1.81 / 5.36 / 9.19 / 6.21 s |
+| Separate repository smoke, research through article | PASS | 43.35 s total |
+
+The technical and audience samples addressed the intended topic and readers. The supplied-material sample preserved all three fictional notes, including the caveat that no outcome was measured, and separated them from suggested source types. The article followed the approved practical sequence and omitted citation URLs. The Mercury response assumed the planet, so an ambiguous topic can produce a coherent result about the wrong interpretation. The revision samples were 41, 29, 60, 16, and 42 words respectively, demonstrating distinct actions. The expanded version inferred a possible confidence benefit that the source paragraph did not explicitly mention. The reviewed article also made a general claim about long-term academic success without evidence in the supplied notes. These examples are reasons to review AI output before publishing. Factual accuracy was not independently verified against external sources.
+
+## Database and security assessment
+
+The database enforces the user and active session through existing RLS, validates project IDs and versions, and stores history via a trigger in the same transaction as project changes. Embedded PostgreSQL verified the actual SQL and policies. The local HTTP fixture verified application routing and error handling. It cannot establish hosted migration permissions, Supabase gateway compatibility, email delivery, or actual JWT revocation on the deployed Data API.
+
+The local source and Git-history scan found no matches for the configured credential or scanned common secret patterns across 51 current paths and 130 historical blobs before writing this report. Only the environment template was tracked. The production configuration rejects Supabase secret and service-role keys and serves no provider credentials to the browser. Full and production-only npm audits both reported zero vulnerabilities. These are bounded checks. They do not establish a blanket security guarantee or rule out every possible secret format. There were no live penetration tests.
+
+## Performance observations
+
+Single local Chromium measurements with an isolated Express fixture server and no network throttling:
+
+| Operation | Observed |
+| --- | ---: |
+| Cold navigation through visible dashboard heading | 39 ms |
+| Open and initialize Markdown editor | 431 ms |
+| Fill and save an 85,215-character browser draft | 379 ms |
+| Refresh and reopen that draft | 696 ms |
+
+The large draft reopened with identical content. No browser page errors were seen in the measurement run. Gemini elapsed times include network and any retries. The measurements do not represent production load, hosted database latency, or a sustained memory profile.
+
+## Findings and fixes
+
+| Finding | Severity | Reproduction and root cause | Action and retest |
+| --- | --- | --- | --- |
+| DOCX fenced code lost explicit line breaks | Medium | Export a fenced code block with two lines and a blank line. Unzip `word/document.xml`. The original exporter put literal newlines inside one Word text run, with no `w:br` elements. | Emit an explicit line break on each subsequent code line. XML regression verified two breaks, the blank line, and Unicode text. Full Chromium and integration suites passed. |
+| Live research can still fail after automatic retries | High for a live demonstration | Submit the minimal handwriting topic. The live run ended in `GEMINI_UNAVAILABLE`, HTTP 503. Other live inputs completed, and the staged fixture verified exponential backoff and manual recovery. | Left the Gemini model, timeout, and retries in place. No application-side failure to preserve data was reproduced. |
+| Ambiguous or unsupported statements in AI output | Medium | Submit “Mercury” with no context, or inspect an article based on the fictional workshop notes. The model selected one interpretation and introduced a general benefit beyond the supplied evidence. | Recorded as a model-output limitation. Editorial review is required for publication. |
+
+## Counts and release decision
+
+| Suite or matrix | Executed | Passed | Failed | Blocked |
+| --- | ---: | ---: | ---: | ---: |
+| Chromium, final run | 15 | 15 | 0 | 0 |
+| Node integration and embedded PostgreSQL, final run | 5 | 5 | 0 | 0 |
+| Live API request matrix | 17 | 16 | 1 | 0 |
+| Separate live Gemini smoke | 1 | 1 | 0 | 0 |
+| Firefox project | 1 | 1 | 0 | 14 |
+| Hosted cloud and session suites | 0 | 0 | 0 | 2 |
+| **Total** | **39** | **38** | **1** | **16** |
+
+Counts exclude diagnostic reruns, PDFKit, the development reload check, the browser performance sample, repository scans, and the two npm audit commands. Four further scenario groups were not executed as standalone tests: native OS printing, scheduled live access-token refresh and inactivity expiry, an intentionally forced full provider timeout or live billing exhaustion, and hosted load with long-running memory profiling or simultaneous writes through separate hosted clients. Hosted import, email delivery and direct Data API acceptance are included in the hosted verification gap. Independent outline regeneration was reviewed, while the exercised outline retry kept its preceding brief. The complete first-time sign-in-to-export journey was verified in separate local components and live Gemini pipelines, without a single hosted run.
+
+One application defect was confirmed and fixed. Two open AI reliability and quality findings remain, alongside the hosted and Firefox verification blockers. Before public deployment, run both hosted acceptance suites on staging with disposable accounts and run browser regressions on a working Firefox runner. For a live demonstration, confirm the Gemini path just before the session and keep a saved draft available to demonstrate editing and export if the provider is unavailable.

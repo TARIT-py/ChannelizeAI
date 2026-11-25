@@ -6,6 +6,14 @@ node_modules/
 *.key
 *.p12
 *.pfx
+*.log
+*.tmp
+*.swp
+.cache/
+.npm/
+.idea/
+.vscode/
+Thumbs.db
 dist/
 build/
 .DS_Store

@@ -2,6 +2,14 @@
 
 DraftForge AI turns a blog topic and optional research material into a reviewable research brief, an outline, and an editable Markdown article.
 
+## Features and architecture
+
+- Generate a research brief, approve an outline, and write the full article in sequence. You can also run all three stages with **Generate Blog**. Paragraph revision offers improve, simplify, expand, shorten, and change tone.
+- Work in Preview, rich-text, or Markdown mode. Copy Markdown, download Markdown or DOCX, or open the browser print dialog to save a PDF.
+- Manage independent drafts through **My Drafts**. **New Draft** creates a blank workspace and assigns a UUID when first saved. **Save Draft** updates the open record. **Save As New Draft** copies the current work to a separate record. The library also supports search, sorting, rename, duplicate, delete, and backups.
+- The frontend uses HTML, CSS, and JavaScript modules in `public/`. ProseMirror is bundled with esbuild and loaded when the article editor opens. Express in `server/` serves the frontend and the same-origin JSON APIs. Its Gemini SDK integration runs server-side and validates both request inputs and structured model responses.
+- Local mode stores drafts in the browser. Hosted cloud mode uses Supabase Auth and PostgreSQL. Project ownership and active sessions are checked in the application and database. Saved changes create project versions, which can be viewed and restored as a new version from **My Drafts → History**.
+
 ## Run locally
 
 1. Use Node.js 22 or later and run `npm ci`.
@@ -12,7 +20,7 @@ DraftForge AI turns a blog topic and optional research material into a reviewabl
 
 Check server availability with `curl -i http://127.0.0.1:3000/api/health`. Expect HTTP 200 and `{"status":"ok"}`.
 
-Enter a topic and optional research notes and select **Generate Blog** to run research, outline, and writing in order. For individual approvals, start with **Generate Research Brief**. Review the supplied research summary and AI suggestions in **Research Brief**. Select **Approve Brief & Generate Outline**, review **Blog Outline**, then select **Approve Outline & Generate Blog**. Edit the Markdown in **Final Blog**, then save the draft or export it. Drafts are stored in the browser. In **Final Blog**, use **Print / Save PDF** to print the formatted article or choose **Save as PDF** in the browser dialog. **Download Markdown** exports the editable source, and **Download DOCX** creates a Word document. Choose **System default**, **Light**, or **Dark** under **Settings → Appearance**.
+Enter a topic and optional research notes. For individual approvals, start with **Generate Research Brief**. Review the supplied research summary and AI suggestions, select **Approve Brief & Generate Outline**, then select **Approve Outline & Generate Blog**. Open **Final Blog** to edit, save, or export the article. Choose **System default**, **Light**, or **Dark** under **Settings → Appearance**.
 
 | Endpoint | JSON request | Successful response |
 | --- | --- | --- |
@@ -48,6 +56,10 @@ Nodemon is pinned to `3.1.11` to retain the existing watcher while avoiding the 
 
 ## Cloud mode and staging
 
-The app defaults to the existing local workflow outside production. Cloud mode adds Supabase accounts, project storage and version history, and Gemini usage limits. See [the staging runbook](docs/staging.md) for setup, browser draft migration and the hosted acceptance checklist.
+Use [`.env.example`](.env.example) for variable names. Local mode uses `GEMINI_API_KEY`, with optional `GEMINI_MODEL` and `PORT`. To enable cloud mode locally, set `DRAFTFORGE_MODE=cloud`, `APP_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SESSION_SECRET`. Restricted staging also uses `DRAFTFORGE_STAGING=1` and `STAGING_ALLOWED_EMAILS`. Store hosted values in Render. See the [staging runbook](docs/staging.md) for Supabase setup, browser draft migration, and acceptance tests.
 
-For public HTTPS hosting, follow the [production deployment guide](DEPLOYMENT.md).
+## Build and deploy
+
+Run `npm run build:editor` to build the frontend editor bundle, or `npm start` to build and start the server together. Render runs `npm ci --omit=dev && npm run build:editor`, then starts `node server/server.js`. The Render Blueprint and all database migrations are version-controlled. Follow the [production deployment guide](DEPLOYMENT.md) for service configuration, migrations, and public HTTPS verification.
+
+The [QA report](docs/qa-report.md) records the tested workflows and the outstanding hosted verification gates.

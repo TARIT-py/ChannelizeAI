@@ -22,7 +22,7 @@ If a credential has previously been shared or committed, revoke and replace it b
    supabase db push
    ```
 
-   Confirm both repository migrations are applied in filename order: [projects, versions and generation usage](supabase/migrations/202611220001_projects.sql), then [session status verification](supabase/migrations/202611230001_session_status.sql). For future releases, review and apply any new migrations before deploying code that depends on them.
+   Confirm all three repository migrations are applied in filename order: [projects, versions and generation usage](supabase/migrations/202611220001_projects.sql), [session status verification](supabase/migrations/202611230001_session_status.sql), and [RLS and generation RPC session enforcement](supabase/migrations/202611240001_enforce_active_sessions.sql). Run these through a migration role that owns the existing functions and can read `auth.sessions`. For future releases, review and apply any new migrations before deploying code that depends on them.
 3. Under Authentication, enable email/password sign-in and new user signups, keep email confirmation enabled, and configure a verified sender through custom SMTP. Keep SMTP credentials in Supabase. Disable email-provider link rewriting for authentication emails. The browser that requests confirmation or recovery must open the link because the app uses PKCE. [Supabase SMTP setup](https://supabase.com/docs/guides/auth/auth-smtp)
 4. Under Authentication → URL Configuration, set **Site URL** to the public HTTPS origin used by the app. Add the exact `https://YOUR_PUBLIC_HOST/auth/callback` to **Redirect URLs**. Configure signup and recovery templates to use Supabase's confirmation URL so they return a PKCE code. Use the exact same origin for Render's `APP_ORIGIN`. [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls)
 
@@ -54,6 +54,7 @@ Build command: `npm ci --omit=dev && npm run build:editor`. Start command: `node
 - In a clean browser, register two independent accounts and confirm both by email. Verify sign-in, sign-out, password recovery and sign-in with the new password.
 - As the first account, generate a research brief, outline and article using Gemini. Edit and save the project, save a new version, reopen in a second browser session, and verify Markdown and DOCX export. Confirm that the second account cannot list, edit or read the first account's project or version history, even when given its project ID.
 - Optionally automate the two-account check with `npm run test:cloud:live`. In a private environment set `DRAFTFORGE_RUN_CLOUD_LIVE=1`, `DRAFTFORGE_CLOUD_URL`, `DRAFTFORGE_TEST_USER_A`, `DRAFTFORGE_TEST_PASSWORD_A`, `DRAFTFORGE_TEST_USER_B` and `DRAFTFORGE_TEST_PASSWORD_B`. Use two verified disposable accounts. This consumes Gemini quota and deletes its test project on cleanup.
+- Before public release, run the session revocation check against a migrated, isolated hosted staging instance. Use the two verified account variables and `DRAFTFORGE_CLOUD_URL` listed above. In the same private shell supply the staging `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY` and its matching `SESSION_SECRET`, then run `DRAFTFORGE_RUN_SESSION_LIVE=1 npm run test:session:live`. Allow multiple sessions per user for the test. The test uses the staging secret in memory to recover the original JWT for replay, creates and removes two test projects, and does not call Gemini. Keep the secret out of CI logs and command history.
 
 ## 5. Troubleshooting
 
@@ -62,7 +63,7 @@ Build command: `npm ci --omit=dev && npm run build:editor`. Start command: `node
 | Build fails or editor assets return 404 | Review the Render build log and verify that the production build command generated `public/vendor/editor.js`. |
 | Startup fails | Verify required Render environment variables, valid HTTPS origins, a publishable Supabase key and a correctly formatted session secret. Read logs without copying credentials into support requests. |
 | Sign-in or confirmation fails | Verify the exact browser origin, Site URL, callback allowlist, email templates and SMTP. Open a fresh email link in the initiating browser. |
-| Projects fail to load | Confirm the Render Supabase URL and key belong to the migrated project and that both migrations have been applied. |
+| Projects fail to load | Confirm the Render Supabase URL and key belong to the migrated project and that all three migrations have been applied. |
 | Gemini returns 429 or 503 | Check whether the response refers to the account limit or Gemini quota. Wait and retry the failed stage. For persistent failures, check Render logs and Gemini quota, model access and key restrictions. |
 
 ## 6. Release updates and roll back
