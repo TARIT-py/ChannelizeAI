@@ -7,7 +7,7 @@
 - [x] Add owner-scoped projects, append-only history, and per-account Gemini usage reservations.
 - [x] Add browser-draft backup and import and native DOCX export.
 - [x] Prepare the restricted Render Blueprint and CI integration suite.
-- [ ] Apply the migration to a dedicated Supabase staging project.
+- [x] Verify all three migrations are applied to the dedicated DraftForge AI staging project.
 - [ ] Deploy restricted staging and verify registration, recovery, and acceptance with real accounts.
 - [ ] Review staging evidence before approving any public exposure.
 

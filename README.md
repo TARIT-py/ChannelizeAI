@@ -48,7 +48,7 @@ For the cross-browser suite, install Chromium and Firefox and run `npm run test:
 
 The **Quality checks** workflow runs regression tests and production-only editor builds. Failed browser runs can be inspected through the Playwright report and trace artifacts. The workflow does not deploy the app.
 
-To run the separate **live** smoke test, first start the normal app with a valid local Gemini key. Then run `DRAFTFORGE_RUN_LIVE=1 npm run test:live`. The default server is `http://127.0.0.1:3000`. Override it with `DRAFTFORGE_LIVE_URL` for a different loopback port. This makes real research, outline, and article requests and can consume API quota. CI does not run it.
+To run the **live** smoke suite, first start the normal app with a valid local Gemini key. Then run `DRAFTFORGE_RUN_LIVE=1 npm run test:live`. The default server is `http://127.0.0.1:3000`. Override it with `DRAFTFORGE_LIVE_URL` for a different loopback port. The suite makes real research, outline, article, and paragraph revision requests and can consume API quota. Paragraph revision runs independently of the generation pipeline.
 
 ### Development dependency security
 
