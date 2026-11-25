@@ -197,7 +197,7 @@ export function createCloud(env) {
           }
           if (user) {
             const result = await provider('/auth/v1/logout?scope=local', { token: user.token, method: 'POST' });
-            if (!result.ok && result.status !== 401) {
+            if (!result.ok) {
               throw new GatewayError(503, 'LOGOUT_UNAVAILABLE', 'Could not end the session. Try again.');
             }
           }

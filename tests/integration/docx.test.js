@@ -11,7 +11,7 @@ test('DOCX is a real Word package containing heading, marks, lists, quotation an
   const directory = await mkdtemp(join(tmpdir(), 'draftforge-docx-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, 'test.docx');
-  const markdown = '# Article\n\nA **strong** and *emphasized* start.\n\n- Bullet\n\n3. Numbered\n\n> A quotation.\n\n[Source](https://example.org/source)';
+  const markdown = '# Article\n\nA **strong** and *emphasized* start.\n\n- Bullet\n\n3. Numbered\n\n> A quotation.\n\n[Source](https://example.org/source)\n\n```text\nfirst café\n\nsecond €\n```';
   await writeFile(path, await exportDocx(markdown));
   const unpack = async (entry) => (await promisify(execFile)('unzip', ['-p', path, entry])).stdout;
   const document = await unpack('word/document.xml');
@@ -19,5 +19,6 @@ test('DOCX is a real Word package containing heading, marks, lists, quotation an
     assert.match(document, pattern);
   }
   assert.match(await unpack('word/_rels/document.xml.rels'), /https:\/\/example\.org\/source/);
+  assert.match(document, /first café<\/w:t>.*?<w:br\/>.*?<w:br\/>.*?second €/s);
   await assert.rejects(exportDocx(' '), { code: 'INVALID_ARTICLE' });
 });

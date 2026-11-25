@@ -34,11 +34,13 @@ export function validateProjectDocument(value) {
   return document;
 }
 
-const present = (row) => ({ ...row.document, id: row.id, version: row.version, modifiedAt: row.updated_at });
+const present = (row) => ({
+  ...row.document, id: row.id, version: row.version, createdAt: row.created_at, modifiedAt: row.updated_at,
+});
 
 export function addProjectRoutes(api, cloud, json) {
   const path = '/rest/v1/projects';
-  const selection = 'select=id,document,version,updated_at';
+  const selection = 'select=id,document,version,created_at,updated_at';
   async function query(request, route, options) {
     const result = await cloud.provider(route, { ...options, token: request.user.token });
     if (result.ok && Array.isArray(result.data)) return result.data;
@@ -65,8 +67,7 @@ export function addProjectRoutes(api, cloud, json) {
       headers: { Prefer: legacy ? 'resolution=ignore-duplicates,missing=default,return=representation' : 'return=representation' },
     });
     if (legacy && !rows.length) {
-      const params = new URLSearchParams({ select: 'id,document,version,updated_at', legacy_id: 'eq.' + legacy });
-      const [existing] = await query(request, path + '?' + params);
+      const [existing] = await query(request, path + '?' + selection + '&' + new URLSearchParams({ legacy_id: 'eq.' + legacy }));
       if (!existing) throw missing();
       return response.json({ project: present(existing), imported: false });
     }

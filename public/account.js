@@ -13,6 +13,7 @@ const email = form.elements.email;
 const password = form.elements.password;
 document.getElementById('account-heading').textContent = modes[action][0];
 submit.textContent = modes[action][1];
+document.querySelector(`[data-account-mode="${action}"]`)?.setAttribute('aria-current', 'page');
 if (action === 'password') {
   email.disabled = true;
   document.getElementById('account-email-field').hidden = true;

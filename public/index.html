@@ -9,25 +9,27 @@
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
-<body>
+<body class="workspace-page">
   <a class="skip-link" href="#main">Skip to workspace</a>
   <div class="layout">
     <aside class="sidebar">
       <div class="sidebar-header">
-        <div class="brand"><span class="brand-mark" aria-hidden="true">D</span>DraftForge AI</div>
+        <div class="brand" role="img" aria-label="DraftForge AI"><span class="brand-mark" aria-hidden="true">D</span><span class="brand-name" aria-hidden="true">DraftForge<span> AI</span></span></div>
         <button class="menu-toggle button secondary" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
       </div>
       <nav id="navigation" aria-label="Workspace">
-        <button type="button" class="nav-button new-button" id="new-blog"><span aria-hidden="true">+</span> New Project</button>
-        <button type="button" class="nav-button" id="my-drafts" aria-haspopup="dialog">My Drafts</button>
-        <section class="recent" aria-labelledby="recent-heading">
-          <h2 id="recent-heading">Recent Projects</h2>
+        <button type="button" class="nav-button new-button" id="new-blog" aria-label="New Draft" title="New Draft"><span class="nav-icon icon-plus" aria-hidden="true"></span><span class="nav-label">New Draft</span></button>
+        <button type="button" class="nav-button" id="my-drafts" aria-label="My Drafts" aria-haspopup="dialog" title="My Drafts"><span class="nav-icon icon-drafts" aria-hidden="true"></span><span class="nav-label">My Drafts</span></button>
+        <button type="button" class="nav-button recent-toggle" id="open-recent" aria-label="Recent Projects" title="Recent Projects"><span class="nav-icon icon-recent" aria-hidden="true"></span></button>
+        <section class="recent" id="recent-projects" aria-labelledby="recent-heading">
+          <h2 id="recent-heading" tabindex="-1">Recent Projects</h2>
           <p id="recent-empty">Saved drafts will appear here.</p>
           <ul class="draft-list" id="recent-list"></ul>
         </section>
-        <button type="button" class="nav-button settings-button" id="open-settings">Settings</button>
-        <button type="button" class="nav-button" id="sign-out" hidden>Sign Out</button>
+        <button type="button" class="nav-button settings-button" id="open-settings" aria-label="Settings" title="Settings"><span class="nav-icon icon-settings" aria-hidden="true"></span><span class="nav-label">Settings</span></button>
+        <button type="button" class="nav-button" id="sign-out" aria-label="Sign Out" title="Sign Out" hidden><span class="nav-icon icon-exit" aria-hidden="true"></span><span class="nav-label">Sign Out</span></button>
       </nav>
+      <button class="nav-button sidebar-toggle" id="sidebar-toggle" type="button" aria-controls="navigation" aria-label="Collapse sidebar" title="Collapse sidebar"><span class="nav-icon icon-collapse" aria-hidden="true"></span><span class="nav-label">Collapse</span></button>
     </aside>
 
     <main id="main" tabindex="-1">
@@ -43,9 +45,9 @@
             <p>Set the topic and add any material you want to work from.</p>
           </header>
           <form id="blog-form">
-            <div class="field">
+            <div class="field topic-field">
               <label for="topic">Blog topic <span class="required" aria-hidden="true">*</span></label>
-              <input id="topic" name="topic" maxlength="250" required placeholder="e.g. A beginner’s guide to urban gardening">
+              <input id="topic" name="topic" maxlength="250" required placeholder="e.g. Urban gardening for beginners">
             </div>
             <div class="field">
               <label for="audience">Target audience</label>
@@ -131,6 +133,7 @@
           </div>
           <section class="output-panel" id="brief-panel" role="tabpanel" aria-labelledby="brief-tab" tabindex="0">
             <div class="empty output-empty" id="brief-empty">
+              <div class="stage-art research-art" aria-hidden="true"><span></span></div>
               <h3>No research brief yet</h3>
               <p>Add a topic and generate a brief to review.</p>
             </div>
@@ -142,6 +145,7 @@
           </section>
           <section class="output-panel" id="outline-panel" role="tabpanel" aria-labelledby="outline-tab" tabindex="0" hidden>
             <div class="empty output-empty" id="outline-empty">
+              <div class="stage-art outline-art" aria-hidden="true"><span></span></div>
               <h3>No blog outline yet</h3>
               <p>Review and approve the research brief to create an outline.</p>
             </div>
@@ -205,6 +209,7 @@
                   <button class="button secondary" type="button" id="download-docx" disabled>Download DOCX</button>
                   <button class="button secondary" type="button" id="print-article-button" disabled>Print / Save PDF</button>
                 </div>
+                <button class="button secondary" type="button" id="save-as-new" hidden disabled>Save As New Draft</button>
                 <button class="button primary" type="button" id="save" disabled>Save Draft</button>
               </div>
               <p id="draft-status" class="feedback" role="status">Drafts are saved in this browser.</p>
@@ -214,6 +219,7 @@
       </div>
     </main>
   </div>
+  <div class="toast" id="workspace-toast" aria-hidden="true" hidden></div>
 
   <dialog id="article-link-dialog" aria-labelledby="article-link-heading">
     <header class="dialog-header"><h2 id="article-link-heading">Article link</h2></header>
@@ -290,6 +296,7 @@
       </div>
     </div>
     <div class="project-transfer">
+      <button class="button primary" type="button" id="new-draft-from-library">New Draft</button>
       <button class="button secondary" type="button" id="backup-projects">Back Up Projects</button>
       <button class="button secondary" type="button" id="backup-local-projects" hidden>Back Up Browser Drafts</button>
       <button class="button secondary" type="button" id="import-projects" hidden>Import Draft Backup</button>

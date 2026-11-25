@@ -17,6 +17,16 @@ globalThis.fetch = async (resource, options) => {
   const attempt = (attempts.get(key) ?? 0) + 1;
   attempts.set(key, attempt);
 
+  if (stage === 'research' && input.topic === 'QA invalid provider key') {
+    return Response.json({ error: {
+      code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid: fixture-only-key',
+    } }, { status: 400 });
+  }
+  if (stage === 'research' && input.topic === 'QA empty provider response') return Response.json({ candidates: [] });
+  if (stage === 'research' && ['QA malformed provider output', 'QA wrong provider schema'].includes(input.topic)) {
+    const text = input.topic.includes('malformed') ? '{' : '{"overview":"Incomplete"}';
+    return Response.json({ candidates: [{ finishReason: 'STOP', content: { role: 'model', parts: [{ text }] } }] });
+  }
   if (stage === 'outline' && input.topic.startsWith('Temporary outage') && attempt <= 2) {
     const status = attempt === 1 ? 429 : 503;
     return Response.json({ error: {

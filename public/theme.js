@@ -7,8 +7,8 @@
     } catch {
       // The system preference remains available when local storage is unavailable.
     }
-    document.documentElement.dataset.theme = preference === 'light' || preference === 'dark'
-      ? preference : systemTheme.matches ? 'dark' : 'light';
+    document.documentElement.dataset.theme = preference === 'dark' || (preference === 'system' && systemTheme.matches)
+      ? 'dark' : 'light';
   }
   window.addEventListener('draftforge:theme-change', apply);
   window.addEventListener('storage', (event) => {

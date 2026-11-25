@@ -79,5 +79,14 @@ test('paragraph revision waits for approval and updates only the chosen paragrap
   await expect(page.getByLabel('Suggested revision')).toHaveValue('A focused paragraph improves clarity.');
   await expect(markdown).toHaveValue(original);
   await page.getByRole('button', { name: 'Apply Revision' }).click();
-  await expect(markdown).toHaveValue('# Feedback\n\nA focused paragraph improves clarity.\n\nKeep this paragraph unchanged.');
+  const revised = '# Feedback\n\nA focused paragraph improves clarity.\n\nKeep this paragraph unchanged.';
+  await expect(markdown).toHaveValue(revised);
+  await page.getByRole('button', { name: 'Save Draft', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'My Drafts' }).click();
+  await page.getByRole('button', { name: 'Open Untitled blog' }).click();
+  await expect(await openMarkdown(page)).toHaveValue(revised);
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download Markdown' }).click();
+  expect(await readFile(await (await download).path(), 'utf8')).toBe(revised);
 });

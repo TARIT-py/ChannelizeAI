@@ -13,6 +13,7 @@
     "test:live": "node --test tests/live/gemini.test.js",
     "test:integration": "node --test tests/integration/*.test.js",
     "test:cloud:live": "node --test tests/live/cloud.test.js",
+    "test:session:live": "node --test tests/live/session-revocation.test.js",
     "test:cross-browser": "npm run build:editor && playwright test",
     "drafts:check": "node scripts/check-draft-backup.js",
     "db:verify": "node --test tests/integration/database.test.js"
@@ -39,6 +40,7 @@
   "devDependencies": {
     "@electric-sql/pglite": "0.5.17",
     "@playwright/test": "1.65.1",
-    "nodemon": "3.1.11"
+    "nodemon": "3.1.11",
+    "supabase": "^3.3.0"
   }
 }

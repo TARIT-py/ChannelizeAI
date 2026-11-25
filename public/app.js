@@ -21,9 +21,11 @@ let failedStage;
 const draftStatus = get('draft-status');
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 const menu = document.querySelector('.menu-toggle');
+const compactNavigation = window.matchMedia('(max-width: 52rem)');
+const sidebarToggle = get('sidebar-toggle');
 const settingsDialog = get('settings-dialog');
 const settingsForm = get('settings-form');
-const defaults = { tone: 'Professional', wordCount: '1000', theme: 'system' };
+const defaults = { tone: 'Professional', wordCount: '1000', theme: 'light' };
 let docxDownloading = false;
 const wordNumber = new Intl.NumberFormat(document.documentElement.lang);
 const settingsKey = 'draftforge.settings.v1';
@@ -45,6 +47,15 @@ let pendingRequest;
 let researchBrief = null;
 let outline = null;
 let generatedArticle = false;
+let toastTimeout;
+
+function showToast(message) {
+  const toast = get('workspace-toast');
+  clearTimeout(toastTimeout);
+  toast.textContent = message;
+  toast.hidden = false;
+  toastTimeout = setTimeout(() => { toast.hidden = true; }, 3400);
+}
 
 function feedback(element, message, isError = false) {
   element.textContent = message;
@@ -124,6 +135,25 @@ function setMenu(open) {
 }
 
 menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') === 'false'));
+compactNavigation.addEventListener('change', ({ matches }) => {
+  const focusWasInNavigation = get('navigation').contains(document.activeElement);
+  setMenu(false);
+  if (matches && focusWasInNavigation) menu.focus();
+});
+function setSidebarCollapsed(collapsed) {
+  document.querySelector('.layout').classList.toggle('sidebar-collapsed', collapsed);
+  const label = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  sidebarToggle.setAttribute('aria-label', label);
+  sidebarToggle.title = label;
+}
+
+sidebarToggle.addEventListener('click', () => {
+  setSidebarCollapsed(sidebarToggle.getAttribute('aria-label') === 'Collapse sidebar');
+});
+get('open-recent').addEventListener('click', () => {
+  setSidebarCollapsed(false);
+  get('recent-heading').focus();
+});
 get('navigation').addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
     setMenu(false);
@@ -160,6 +190,10 @@ function updateActions() {
   get('download-docx').disabled = !hasArticle || docxDownloading;
   get('print-article-button').disabled = !hasArticle || !editor;
   get('save').disabled = saving || (!topic.value.trim() && !hasArticle);
+  get('save-as-new').hidden = !activeDraft;
+  get('save-as-new').disabled = get('save').disabled;
+  get('new-blog').disabled = saving;
+  get('new-draft-from-library').disabled = saving;
 }
 
 function hasProjectChanges() {
@@ -168,8 +202,8 @@ function hasProjectChanges() {
 }
 
 function allowProjectChange() {
-  return !hasProjectChanges() ||
-    window.confirm('Discard unsaved changes and switch projects?');
+  return !saving && (!hasProjectChanges() ||
+    window.confirm('Discard unsaved changes and switch projects?'));
 }
 
 function showProject(project = null, focus = true) {
@@ -232,14 +266,19 @@ const projectLibrary = createProjectLibrary({
   },
 });
 
-get('new-blog').addEventListener('click', () => {
+function startNewDraft() {
   if (!allowProjectChange()) return;
+  const library = get('drafts-dialog');
+  if (library.open) library.close();
   showProject();
-  projectLibrary.refresh();
-});
+  void projectLibrary.refresh();
+}
 
-get('save').addEventListener('click', async () => {
-  if (saving) return;
+get('new-blog').addEventListener('click', startNewDraft);
+get('new-draft-from-library').addEventListener('click', startNewDraft);
+
+async function saveDraft(asNew = false) {
+  if (get('save').disabled || (asNew && !activeDraft)) return;
   const content = readProject();
   const baseline = activeDraft;
   const version = workspaceVersion;
@@ -247,18 +286,26 @@ get('save').addEventListener('click', async () => {
   updateActions();
 
   try {
-    let project = await projectLibrary.save(content, baseline);
+    const saveCopy = () => projectLibrary.save({
+      ...content, title: projectLibrary.titleOf({ title: baseline.title, topic: content.topic }).slice(0, 243) + ' (copy)',
+    }, null);
+    let project = asNew ? await saveCopy() : await projectLibrary.save(content, baseline);
     if (version !== workspaceVersion) return void projectLibrary.refresh();
-    if (!project) {
+    const conflictCopy = !project;
+    if (conflictCopy) {
       if (!window.confirm('This project changed elsewhere. Save your edits as a separate copy?')) return;
-      const title = projectLibrary.titleOf(baseline).slice(0, 243) + ' (copy)';
-      project = await projectLibrary.save({ ...content, title }, null);
+      project = await saveCopy();
       if (version !== workspaceVersion) return void projectLibrary.refresh();
     }
     activeDraft = project;
     savedSnapshot = content;
+    showProjectTitle(project);
     await projectLibrary.refresh();
-    feedback(draftStatus, cloudMode ? 'Draft saved to your account.' : 'Draft saved in this browser.');
+    if (version !== workspaceVersion) return;
+    const message = asNew || conflictCopy ? 'Saved as a new draft.'
+      : cloudMode ? 'Draft saved to your account.' : 'Draft saved in this browser.';
+    feedback(draftStatus, message);
+    showToast(message);
   } catch (error) {
     if (version === workspaceVersion) feedback(draftStatus, cloudMode
       ? error.message : 'Could not save the draft. Check browser storage and try again.', true);
@@ -266,12 +313,19 @@ get('save').addEventListener('click', async () => {
     saving = false;
     updateActions();
   }
-});
+}
+
+for (const [id, asNew] of [['save', false], ['save-as-new', true]]) {
+  get(id).addEventListener('click', (event) => {
+    if (event.detail <= 1) void saveDraft(asNew);
+  });
+}
 
 get('copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(article.value);
     feedback(draftStatus, 'Article copied to clipboard.');
+    showToast('Article copied to clipboard.');
   } catch {
     feedback(draftStatus, 'Clipboard access is unavailable. Select and copy the article manually.', true);
     await loadEditor();
@@ -297,6 +351,7 @@ function downloadArticle(blob, extension) {
 get('download').addEventListener('click', () => {
   downloadArticle(new Blob([article.value], { type: 'text/markdown;charset=utf-8' }), 'md');
   feedback(draftStatus, 'Markdown download started.');
+  showToast('Markdown download started.');
 });
 
 get('download-docx').addEventListener('click', async () => {
@@ -311,6 +366,7 @@ get('download-docx').addEventListener('click', async () => {
     if (!response.ok) throw new Error((await response.json()).error || 'Could not export DOCX.');
     downloadArticle(await response.blob(), 'docx');
     feedback(draftStatus, 'DOCX download started.');
+    showToast('DOCX download started.');
   } catch (error) {
     feedback(draftStatus, error.message, true);
   } finally {

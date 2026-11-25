@@ -1,6 +1,35 @@
 import { expect, test } from '@playwright/test';
 import { fillBrief, generationRequests, openMarkdown, openWorkspace, readDrafts } from '../helpers/workspace.js';
 
+test('provider fault responses normalize without exposing the configured key', async ({ request }) => {
+  for (const [topic, status, code] of [
+    ['QA invalid provider key', 503, 'GEMINI_CREDENTIALS'],
+    ['QA empty provider response', 502, 'GEMINI_OUTPUT'],
+    ['QA malformed provider output', 502, 'GEMINI_OUTPUT'],
+    ['QA wrong provider schema', 502, 'GEMINI_OUTPUT'],
+  ]) {
+    const response = await request.post('/api/research', { data: { topic } });
+    expect(response.status()).toBe(status);
+    expect(await response.json()).toMatchObject({ code });
+    expect(await response.text()).not.toContain('fixture-only-key');
+  }
+});
+
+test('a network interruption preserves the article and the same stage can be retried', async ({ page }) => {
+  await openWorkspace(page);
+  const source = await openMarkdown(page);
+  await source.fill('# Existing article');
+  const interrupter = (route) => route.abort('internetdisconnected');
+  await page.route('**/api/research', interrupter, { times: 1 });
+  await fillBrief(page, 'Recover from interruption');
+  await page.getByRole('button', { name: 'Generate Research Brief' }).click();
+  await expect(page.locator('#generation-status')).toContainText('Could not complete the request');
+  await expect(source).toHaveValue('# Existing article');
+  await page.getByRole('button', { name: 'Retry research brief' }).click();
+  await expect(page.locator('#brief-content')).toBeVisible();
+  await expect(await openMarkdown(page)).toHaveValue('# Existing article');
+});
+
 test('production app starts and validates requests before the provider', async ({ page, request }) => {
   const health = await request.get('/api/health');
   expect(await health.json()).toEqual({ status: 'ok' });

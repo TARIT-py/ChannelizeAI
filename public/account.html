@@ -10,8 +10,8 @@
 </head>
 <body class="account-page">
   <main class="card account-card" aria-labelledby="account-heading">
+    <div class="account-brand"><span class="brand-mark" aria-hidden="true">D</span><span>DraftForge AI</span></div>
     <h1 id="account-heading">Sign in</h1>
-    <p>DraftForge AI</p>
     <form id="account-form">
       <div class="field" id="account-email-field">
         <label for="account-email">Email address</label>
@@ -25,9 +25,9 @@
       <p class="feedback" id="account-feedback" role="status"></p>
     </form>
     <nav class="account-links" aria-label="Account options">
-      <a href="/account">Sign in</a>
-      <a href="/account?mode=register">Create an account</a>
-      <a href="/account?mode=recover">Forgot password?</a>
+      <a href="/account" data-account-mode="login">Sign in</a>
+      <a href="/account?mode=register" data-account-mode="register">Create an account</a>
+      <a href="/account?mode=recover" data-account-mode="recover">Forgot password?</a>
     </nav>
   </main>
 </body>

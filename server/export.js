@@ -50,7 +50,10 @@ export async function exportDocx(markdown) {
       return;
     }
 
-    const paragraph = { children: type === 'code_block' ? [new TextRun({ text: node.textContent, font: 'Consolas' })] : runs(node) };
+    const children = type === 'code_block'
+      ? node.textContent.split('\n').map((text, index) => new TextRun({ text, font: 'Consolas', break: index ? 1 : 0 }))
+      : runs(node);
+    const paragraph = { children };
     if (type === 'heading') paragraph.heading = headings[node.attrs.level];
     if (context.quote) {
       paragraph.indent = { left: 480 };

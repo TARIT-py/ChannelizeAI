@@ -127,6 +127,7 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
       copy.id = crypto.randomUUID();
       copy.title = titleOf(original).slice(0, 243) + ' (copy)';
       copy.modifiedAt = new Date().toISOString();
+      copy.createdAt = copy.modifiedAt;
       if (cloudMode) {
         const saved = await cloudRequest('', { method: 'POST', body: { project: copy } });
         copy.id = saved.project.id;
@@ -388,7 +389,7 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
           });
           return result.project;
         } catch (error) {
-          if (error.status === 409 || (baseline && error.status === 404)) return null;
+          if (baseline && [404, 409].includes(error.status)) return null;
           throw error;
         }
       }
@@ -398,11 +399,13 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
         return null;
       }
 
+      const modifiedAt = new Date().toISOString();
       const project = {
+        ...(!current ? { createdAt: modifiedAt } : {}),
         ...current,
         ...content,
         id: current?.id ?? crypto.randomUUID(),
-        modifiedAt: new Date().toISOString(),
+        modifiedAt,
       };
       write([project, ...entries.filter((entry) => entry?.id !== project.id)]);
       return project;
