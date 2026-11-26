@@ -110,3 +110,43 @@ One application defect was confirmed and fixed. Two open AI reliability and qual
 | Live Supabase staging | All three migration versions matched the dedicated staging project. Local cloud-mode Express used live Supabase Auth and PostgREST. Two disposable accounts exercised sign-in, two independent drafts, an update and version history, reopening in a fresh session, account isolation, and deletion. Both test accounts were removed. Render-hosted HTTPS, email delivery and the hosted session-revocation suite remain pending. |
 | Firefox on macOS | One API-only case passed. Fourteen UI cases were blocked by Playwright Firefox failing to open its temporary profile, including a retry using a different temporary directory. |
 | Dependencies and Git | Full and production-only npm audits reported zero vulnerabilities. Git history was reviewed. The credential scan found zero matches across 138 historical blobs and 52 tracked paths before this update. Only `.env.example` was tracked among environment files. |
+
+## Live Supabase multi-account audit
+
+26 November 2026. The audit used two preconfigured, email-confirmed disposable accounts against the linked DraftForge-AI-Staging Supabase project. An isolated loopback Express process served the unchanged application in cloud mode. Chromium used separate browser contexts for Accounts A and B. Only records created for this audit were targeted for writes and deletion. Production was outside the audit.
+
+| Test | Account | Status | Actual result and evidence |
+| --- | --- | --- | --- |
+| Browser login and session creation | A and B | PASS | Both sign-ins returned HTTP 200 and opened the cloud workspace. Each browser received an HttpOnly, SameSite=Lax session cookie with a future expiry. The authenticated session endpoint returned 200. |
+| Session persistence after browser refresh | A and B | PASS | Both browsers reloaded the workspace with HTTP 200 and retained authenticated sessions. |
+| Project and independent draft creation | A | PASS | Express returned HTTP 201 for three independently created project-backed drafts. |
+| Project and independent draft creation | B | PASS | Express returned HTTP 201 for two independently created project-backed drafts. |
+| Gemini research | A | PASS | Authenticated HTTP 200 returned a structured brief for the synthetic topic. |
+| Gemini outline | A | PASS | Authenticated HTTP 200 returned a structured outline using the live brief. |
+| Gemini article | A | PASS | Authenticated HTTP 200 returned Markdown with an article heading using the live brief and outline. |
+| Save generated blog draft | A | PASS | Express returned 201 and stored the generated Markdown with its brief and outline. |
+| Gemini paragraph revision | A | PASS | Authenticated HTTP 200 returned a structured revision. |
+| Edit and save | A | PASS | The browser issued PATCH and received HTTP 200. The draft retained its UUID and advanced from version 1 to 2. |
+| Save As New Draft | A | PASS | The browser issued POST and received HTTP 201. The copy had distinct Markdown, a new UUID, and version 1. |
+| Draft and session persistence after Express restart | A and B | PASS | Stopped the Express worker and started a new PID. After a browser reload, A reopened five drafts and B reopened two. All retained their Markdown and versions. Both browser sessions survived. |
+| Database ownership, unique UUIDs and timestamps | A and B | PASS | Direct PostgREST reads retrieved all seven owner records. The owner columns matched the respective authenticated user claims, UUIDs were unique, timestamps were valid, and stored content and versions matched. |
+| Version history and independent updates | A | PASS | Express and PostgREST returned versions 1 and 2 with the original and revised Markdown respectively. The creation timestamp stayed fixed, the update timestamp advanced, and the sibling drafts retained their content and version. |
+| Markdown export | A | PASS | The authenticated browser downloaded Markdown and the file contents contained the audit draft heading. |
+| DOCX export | A | PASS | The authenticated browser downloaded a DOCX with the ZIP signature. The separate package regression inspected Word XML and formatting. |
+| Account isolation through Express and Supabase RLS | A against B | PASS | B's audit projects were absent from A's list. History and edits returned HTTP 404. Direct PostgREST reads of projects and versions and a direct update returned HTTP 200 with zero rows. B's originals were unchanged. |
+| Account isolation through Express and Supabase RLS | B against A | PASS | A's audit projects were absent from B's list. History and edits returned HTTP 404. Direct PostgREST reads and updates returned HTTP 200 with zero rows. A's originals were unchanged. |
+| Browser logout and previous cookie replay | A and B | PASS | The Sign Out control returned HTTP 200 and cleared the browser cookie. The signed-out browser and a request with the prior cookie each received HTTP 401 on the protected projects API. |
+| Supabase session revocation and old refresh token | A and B | PASS | Before each access JWT expired, the active-session RPC returned HTTP 200 with `false`, and the project Data API returned HTTP 200 with zero visible rows. Neither original refresh token could be exchanged after logout. Supabase returned HTTP 400 for both. |
+| Delete audit drafts and confirm cascading history cleanup | A and B | PASS | Five A drafts and two B drafts returned HTTP 204 on deletion. Owner PostgREST queries confirmed zero corresponding project and version rows. |
+| PDF export | A | PASS | Chromium generated actual PDF bytes and retained the source hyperlink. The initial harness waited for print-only markup to be visible in screen media. Waiting for the markup to exist resolved the harness timeout. Native OS printing remains outside scope. |
+| Automatic access refresh | A and B | PASS | Advanced only the isolated Express clock to the access-expiry threshold. The app made a real Supabase refresh request, issued a cookie with a rotated refresh token, and preserved the original absolute session expiry. An earlier auxiliary browser setup timed out for A before the refresh request, then the controlled-clock retest passed. |
+| Absolute application session expiry | A and B | PASS | Moved only the isolated Express clock past each genuine session's absolute expiry. The previously accepted cookie received HTTP 401. Restored the real clock, logged out both test sessions and confirmed the prior cookies returned 401. |
+| Natural provider expiry and hosted session controls | A and B | BLOCKED | The audit did not wait for real JWT expiry or exercise a deployed HTTPS instance, provider inactivity rules, email delivery or callback acceptance. The controlled-clock test establishes application expiry and live refresh behavior. |
+
+The access JWTs were still within their signed lifetimes at logout. Supabase reported their sessions inactive and rejected refresh-token reuse. The direct Data API replay happened after the audit rows had been cleaned up, so the active-session RPC is the direct evidence of provider session invalidation in this run. Cross-account RLS checks used known existing records in both directions.
+
+All seven audit drafts and their version snapshots were removed. The two preconfigured accounts were retained because their exclusive creation for this audit was not independently established. Routine generation usage accounting was left in staging. The audit did not change production data, database policies or application code.
+
+The separate regression rerun passed all 15 Chromium cases and all five integration cases. These suites used fixtures and embedded PostgreSQL. The authenticated staging rows above record the live Gemini, Supabase and browser evidence.
+
+**Deployment assessment.** The audited workflows passed against staging Supabase through loopback Express. Public deployment still requires an HTTPS staging acceptance run for secure cookies, email confirmation and recovery, and provider session expiry. The standing Firefox and AI reliability findings from earlier runs still apply.

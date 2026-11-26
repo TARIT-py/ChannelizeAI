@@ -9,6 +9,7 @@ import { createCloud } from './cloud.js';
 import { addProjectRoutes, reserveGeneration } from './projects.js';
 
 const hosted = process.env.NODE_ENV === 'production';
+const onRailway = Boolean(process.env.RAILWAY_ENVIRONMENT_ID);
 if (!hosted) {
   dotenv.config({
     path: fileURLToPath(new URL('../.env', import.meta.url)),
@@ -200,11 +201,12 @@ app.use((error, _request, response, next) => {
   response.status(500).json({ error: 'Internal server error.' });
 });
 
-const host = hosted ? '0.0.0.0' : '127.0.0.1';
+const host = hosted || onRailway ? '0.0.0.0' : '127.0.0.1';
 const server = app.listen(port, host);
 
 server.on('listening', () => {
-  console.log(`DraftForge AI is running at http://${host}:${port}`);
+  const { address, port: boundPort } = server.address();
+  console.log(`DraftForge AI listening on ${address}:${boundPort}`);
 });
 
 server.on('error', (error) => {
