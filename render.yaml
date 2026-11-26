@@ -18,9 +18,11 @@ services:
         value: '1'
       - key: APP_ORIGIN
         sync: false
-      - key: SUPABASE_URL
+      - key: SUPABASE_STAGING_PROJECT_REF
         sync: false
-      - key: SUPABASE_PUBLISHABLE_KEY
+      - key: SUPABASE_STAGING_URL
+        sync: false
+      - key: SUPABASE_STAGING_PUBLISHABLE_KEY
         sync: false
       - key: SESSION_SECRET
         sync: false

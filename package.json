@@ -9,7 +9,6 @@
     "start": "node server/server.js",
     "build:editor": "esbuild scripts/editor-dependencies.js --bundle --format=esm --minify --outfile=public/vendor/editor.js",
     "predev": "npm run build:editor",
-    "prestart": "npm run build:editor",
     "test:live": "node --test tests/live/gemini.test.js",
     "test:integration": "node --test tests/integration/*.test.js",
     "test:cloud:live": "node --test tests/live/cloud.test.js",
@@ -22,6 +21,9 @@
   "author": "",
   "license": "ISC",
   "type": "module",
+  "engines": {
+    "node": "^22.0.0 || ^24.0.0"
+  },
   "dependencies": {
     "@google/genai": "^3.6.1",
     "docx": "^9.16.0",

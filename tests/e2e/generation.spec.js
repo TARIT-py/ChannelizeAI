@@ -4,6 +4,7 @@ import { fillBrief, generationRequests, openMarkdown, openWorkspace, readDrafts 
 test('provider fault responses normalize without exposing the configured key', async ({ request }) => {
   for (const [topic, status, code] of [
     ['QA invalid provider key', 503, 'GEMINI_CREDENTIALS'],
+    ['QA invalid provider model', 503, 'GEMINI_MODEL'],
     ['QA empty provider response', 502, 'GEMINI_OUTPUT'],
     ['QA malformed provider output', 502, 'GEMINI_OUTPUT'],
     ['QA wrong provider schema', 502, 'GEMINI_OUTPUT'],
@@ -30,9 +31,9 @@ test('a network interruption preserves the article and the same stage can be ret
   await expect(await openMarkdown(page)).toHaveValue('# Existing article');
 });
 
-test('production app starts and validates requests before the provider', async ({ page, request }) => {
+test('app reports liveness and validates requests before the provider', async ({ page, request }) => {
   const health = await request.get('/api/health');
-  expect(await health.json()).toEqual({ status: 'ok' });
+  expect(await health.json()).toEqual({ status: 'ok', environment: 'development' });
 
   const response = await page.goto('/');
   expect(response.headers()['content-security-policy']).toContain("script-src 'self'");
@@ -73,6 +74,35 @@ test('one-click generation chains real API routes and saves all three outputs', 
   await page.getByRole('button', { name: 'Open One-click generation' }).click();
   await expect(page.locator('#article-preview h1')).toHaveText('One-click generation');
   await expect(page.locator('#article-save-state')).toHaveText('Saved locally');
+});
+
+test('review edits reach downstream stages and Generate Blog reuses them', async ({ page }) => {
+  await openWorkspace(page);
+  const requests = generationRequests(page);
+  await fillBrief(page, 'Reviewed research');
+  await page.getByRole('button', { name: 'Generate Research Brief' }).click();
+  await page.getByText('Edit research brief', { exact: true }).click();
+  await page.getByLabel('Arguments (one per line)', { exact: true }).fill('Reviewed argument');
+  await page.getByRole('button', { name: 'Apply changes' }).click();
+  await page.getByRole('button', { name: 'Approve Brief & Generate Outline' }).click();
+  await page.getByText('Edit outline', { exact: true }).click();
+  await page.getByLabel('Section 1 Key points (one per line)', { exact: true }).fill('Reviewed point');
+  await page.getByRole('button', { name: 'Apply changes' }).click();
+  await page.locator('#tone').selectOption('Academic');
+  await page.locator('#word-count').selectOption('800');
+  await page.getByRole('button', { name: 'Generate Blog', exact: true }).click();
+  await expect(page.locator('#article-preview h1')).toHaveText('Reviewed research');
+  expect(requests.map(({ path }) => path)).toEqual(['/api/research', '/api/outline', '/api/generate']);
+  expect(requests[1].body.researchBrief.arguments).toEqual(['Reviewed argument']);
+  expect(requests[2].body).toMatchObject({
+    researchBrief: { arguments: ['Reviewed argument'] },
+    outline: { sections: [expect.objectContaining({ keyPoints: ['Reviewed point'] }), expect.any(Object)] },
+    tone: 'Academic', wordCount: 800,
+  });
+  await page.getByRole('button', { name: 'Save Draft' }).click();
+  const [saved] = await readDrafts(page);
+  expect(saved.researchBrief).toEqual(requests[2].body.researchBrief);
+  expect(saved.outline).toEqual(requests[2].body.outline);
 });
 
 test('rate limit and service retries stay within a single browser request', async ({ page }, testInfo) => {

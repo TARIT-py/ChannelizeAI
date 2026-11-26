@@ -73,4 +73,10 @@ export function addLiveReload(app, directory) {
 
     response.type('html').set('Cache-Control', 'no-store').send(html.replace('</head>', `${client}\n</head>`));
   });
+
+  return () => {
+    watcher.close();
+    clearTimeout(debounce);
+    for (const client of clients) client.end();
+  };
 }

@@ -22,6 +22,9 @@ globalThis.fetch = async (resource, options) => {
       code: 400, status: 'INVALID_ARGUMENT', message: 'API key not valid: fixture-only-key',
     } }, { status: 400 });
   }
+  if (stage === 'research' && input.topic === 'QA invalid provider model') {
+    return Response.json({ error: { code: 404, status: 'NOT_FOUND', message: 'Fixture model not found' } }, { status: 404 });
+  }
   if (stage === 'research' && input.topic === 'QA empty provider response') return Response.json({ candidates: [] });
   if (stage === 'research' && ['QA malformed provider output', 'QA wrong provider schema'].includes(input.topic)) {
     const text = input.topic.includes('malformed') ? '{' : '{"overview":"Incomplete"}';
@@ -35,6 +38,16 @@ globalThis.fetch = async (resource, options) => {
   }
   if (stage === 'article' && input.topic.startsWith('Retry article') && attempt === 1) {
     return Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'Fixture rejection' } }, { status: 403 });
+  }
+
+  if (stage === 'article' && input.topic === 'Reviewed research') {
+    assert.equal(input.tone, 'Academic');
+    assert.equal(input.wordCount, 800);
+    assert.deepEqual(input.researchBrief.arguments, ['Reviewed argument']);
+    assert.deepEqual(input.outline.sections[0].keyPoints, ['Reviewed point']);
+    const instruction = request.systemInstruction.parts.map((part) => part.text).join(' ');
+    assert.match(instruction, /selected tone and audience/);
+    assert.match(instruction, /requested number of words/);
   }
 
   let output;

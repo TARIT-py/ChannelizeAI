@@ -31,24 +31,6 @@ function readProviderError(error) {
   };
 }
 
-function redactMessage(message, apiKey) {
-  if (typeof message !== 'string') return null;
-
-  let safe = message;
-  const secrets = new Set([apiKey, ...Object.entries(process.env)
-    .filter(([name]) => /KEY|TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|AUTHORIZATION|COOKIE|CONNECTION_STRING|PRIVATE|DATABASE_URL/i.test(name))
-    .map(([, value]) => value)]);
-  for (const secret of secrets) {
-    if (secret) safe = safe.replaceAll(secret, '[redacted]');
-  }
-  return safe
-    .replace(/https?:\/\/[^\s"'<>]+/gi, '[redacted URL]')
-    .replace(/\bBearer\s+[^\s,;]+/gi, 'Bearer [redacted]')
-    .replace(/\b(api[-_ ]?key|authorization|access[-_ ]?token|password|client[-_ ]?secret)\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi, '$1=[redacted]')
-    .replace(/[\x00-\x1f\x7f]/g, ' ')
-    .slice(0, 1600);
-}
-
 function providerError({ status, code, message, reason }, timedOut) {
   if (timedOut || status === 504) {
     return new GatewayError(504, 'GEMINI_TIMEOUT', 'Gemini took too long to respond. Try again.');
@@ -85,7 +67,7 @@ function isPermanent({ code, message }) {
     .test(`${code ?? ''} ${message ?? ''}`);
 }
 
-async function generateWithRetry(client, request, stage, apiKey, { onRetry, signal }) {
+async function generateWithRetry(client, request, stage, { onRetry, signal }) {
   const deadline = AbortSignal.timeout(90000);
   const abortSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
   let lastStatus = null;
@@ -105,14 +87,8 @@ async function generateWithRetry(client, request, stage, apiKey, { onRetry, sign
         lastStatus = diagnostic.status;
         if (abortSignal.aborted || attempt === retryDelays.length ||
             !retryableStatuses.has(lastStatus) || isPermanent(diagnostic)) {
-          console.error('Gemini API request failed', {
-            stage,
-            httpStatus: lastStatus,
-            geminiCode: redactMessage(diagnostic.code, apiKey),
-            message: redactMessage(diagnostic.message, apiKey),
-          });
           const gatewayError = providerError(diagnostic, deadline.aborted);
-          gatewayError.cause = error;
+          console.error('Gemini API request failed', { stage, httpStatus: lastStatus, code: gatewayError.code });
           throw gatewayError;
         }
 
@@ -153,7 +129,7 @@ export function createGenerator(apiKey, model) {
         responseJsonSchema: schema,
         maxOutputTokens: stage === 'generate' ? 12000 : stage === 'revise' ? 4000 : 6000,
       },
-    }, stageName, apiKey, options);
+    }, stageName, options);
 
     const finishReason = result.candidates?.[0]?.finishReason ?? result.promptFeedback?.blockReason;
     try {
@@ -166,8 +142,7 @@ export function createGenerator(apiKey, model) {
       console.error('Gemini API response unusable', {
         stage: stageName,
         httpStatus: 200,
-        geminiCode: redactMessage(finishReason, apiKey),
-        message: 'Generation did not finish normally or the response did not match the expected schema.',
+        code: 'GEMINI_OUTPUT',
       });
       throw new GatewayError(502, 'GEMINI_OUTPUT', 'Gemini returned an incomplete or unusable result. Try again.');
     }

@@ -8,10 +8,18 @@ test('hosted logout revokes the original cookie and JWT while independent sessio
 }, async (t) => {
   const env = process.env;
   const app = new URL(env.DRAFTFORGE_CLOUD_URL);
-  const supabase = new URL(env.SUPABASE_URL);
+  const supabase = new URL(env.SUPABASE_STAGING_URL);
   assert.ok(app.protocol === 'https:' && supabase.protocol === 'https:', 'HTTPS is required');
+  const health = await fetch(new URL('/api/health', app), { redirect: 'error', signal: AbortSignal.timeout(5000) });
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: 'ok', environment: 'staging' },
+    'The live test target must report staging before any account or project operation.');
+  assert.match(env.SUPABASE_STAGING_PROJECT_REF ?? '', /^[a-z0-9]{20}$/);
+  assert.match(env.SUPABASE_PRODUCTION_PROJECT_REF ?? '', /^[a-z0-9]{20}$/);
+  assert.notEqual(env.SUPABASE_STAGING_PROJECT_REF, env.SUPABASE_PRODUCTION_PROJECT_REF);
+  assert.equal(supabase.origin, 'https://' + env.SUPABASE_STAGING_PROJECT_REF + '.supabase.co');
   assert.ok(/^[a-f0-9]{64}$/i.test(env.SESSION_SECRET ?? ''), 'Set the target test instance session secret');
-  assert.ok(/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.SUPABASE_PUBLISHABLE_KEY ?? ''), 'Use a publishable key');
+  assert.ok(/^sb_publishable_[A-Za-z0-9_-]+$/.test(env.SUPABASE_STAGING_PUBLISHABLE_KEY ?? ''), 'Use a publishable key');
   assert.ok(env.DRAFTFORGE_TEST_USER_A && env.DRAFTFORGE_TEST_USER_B &&
     env.DRAFTFORGE_TEST_PASSWORD_A && env.DRAFTFORGE_TEST_PASSWORD_B, 'Set both verified test accounts');
   assert.ok(env.DRAFTFORGE_TEST_USER_A.toLowerCase() !== env.DRAFTFORGE_TEST_USER_B.toLowerCase());
@@ -25,7 +33,7 @@ test('hosted logout revokes the original cookie and JWT while independent sessio
     method, body, headers: { Origin: app.origin, ...(cookie ? { Cookie: cookie } : {}) },
   });
   const data = (path, jwt, method, body) => request(supabase, '/rest/v1/' + path, {
-    method, body, headers: { apikey: env.SUPABASE_PUBLISHABLE_KEY, Authorization: 'Bearer ' + jwt },
+    method, body, headers: { apikey: env.SUPABASE_STAGING_PUBLISHABLE_KEY, Authorization: 'Bearer ' + jwt },
   });
   async function login(account) {
     const response = await express('/auth/login', null, 'POST', {

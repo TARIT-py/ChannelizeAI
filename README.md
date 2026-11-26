@@ -1,10 +1,10 @@
 # DraftForge AI
 
-DraftForge AI turns a blog topic and optional research material into a reviewable research brief, an outline, and an editable Markdown article.
+**Research. Structure. Write.** DraftForgeAI is a research-first writing workspace. Bring a topic, your research material, and an intended audience. Organise findings and arguments into a brief, shape the article outline, then write and refine the draft.
 
 ## Features and architecture
 
-- Generate a research brief, approve an outline, and write the full article in sequence. You can also run all three stages with **Generate Blog**. Paragraph revision offers improve, simplify, expand, shorten, and change tone.
+- Generate a research brief, approve an outline, and write the full article in sequence. Edit the brief and outline in their review panels before proceeding. **Generate Blog** runs the remaining stages using any brief and outline already in the workspace. Paragraph revision offers improve, simplify, expand, shorten, and change tone.
 - Work in Preview, rich-text, or Markdown mode. Copy Markdown, download Markdown or DOCX, or open the browser print dialog to save a PDF.
 - Manage independent drafts through **My Drafts**. **New Draft** creates a blank workspace and assigns a UUID when first saved. **Save Draft** updates the open record. **Save As New Draft** copies the current work to a separate record. The library also supports search, sorting, rename, duplicate, delete, and backups.
 - The frontend uses HTML, CSS, and JavaScript modules in `public/`. ProseMirror is bundled with esbuild and loaded when the article editor opens. Express in `server/` serves the frontend and the same-origin JSON APIs. Its Gemini SDK integration runs server-side and validates both request inputs and structured model responses.
@@ -12,13 +12,13 @@ DraftForge AI turns a blog topic and optional research material into a reviewabl
 
 ## Run locally
 
-1. Use Node.js 22 or later and run `npm ci`.
+1. Use Node.js 22 or 24 and run `npm ci`.
 2. Copy `.env.example` to `.env` if the file is missing. Set `GEMINI_API_KEY` in the root `.env` file. The server loads local variables from that file and also accepts hosted environment variables. `GEMINI_MODEL` defaults to `gemini-3.5-flash-lite`, and `PORT` defaults to 3000.
 3. Run `npm run dev` and open [the dashboard](http://127.0.0.1:3000). If you changed the port, use the address printed by the server.
 
 ## Test the workflow
 
-Check server availability with `curl -i http://127.0.0.1:3000/api/health`. Expect HTTP 200 and `{"status":"ok"}`.
+Check server availability with `curl -i http://127.0.0.1:3000/api/health`. Expect HTTP 200 and `{"status":"ok","environment":"development"}`.
 
 Enter a topic and optional research notes. For individual approvals, start with **Generate Research Brief**. Review the supplied research summary and AI suggestions, select **Approve Brief & Generate Outline**, then select **Approve Outline & Generate Blog**. Open **Final Blog** to edit, save, or export the article. Choose **System default**, **Light**, or **Dark** under **Settings → Appearance**.
 
@@ -56,10 +56,12 @@ Nodemon is pinned to `3.1.11` to retain the existing watcher while avoiding the 
 
 ## Cloud mode and staging
 
-Use [`.env.example`](.env.example) for variable names. Local mode uses `GEMINI_API_KEY`, with optional `GEMINI_MODEL` and `PORT`. To enable cloud mode locally, set `DRAFTFORGE_MODE=cloud`, `APP_ORIGIN`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, and `SESSION_SECRET`. Restricted staging also uses `DRAFTFORGE_STAGING=1` and `STAGING_ALLOWED_EMAILS`. Store hosted values in Render. See the [staging runbook](docs/staging.md) for Supabase setup, browser draft migration, and acceptance tests.
+Use [`.env.example`](.env.example) for variable names. Local mode uses `GEMINI_API_KEY`, with optional `GEMINI_MODEL` and `PORT`. To enable cloud mode locally, set `DRAFTFORGE_MODE=cloud`, `APP_ORIGIN`, `SUPABASE_STAGING_URL`, `SUPABASE_STAGING_PUBLISHABLE_KEY`, and `SESSION_SECRET`. Restricted staging also uses `DRAFTFORGE_STAGING=1` and `STAGING_ALLOWED_EMAILS`. Store hosted values in the hosting service’s environment settings. See the [staging runbook](docs/staging.md) for Supabase setup, browser draft migration, and acceptance tests.
 
 ## Build and deploy
 
-Run `npm run build:editor` to build the frontend editor bundle, or `npm start` to build and start the server together. Render runs `npm ci --omit=dev && npm run build:editor`, then starts `node server/server.js`. The Render Blueprint and all database migrations are version-controlled. Follow the [production deployment guide](DEPLOYMENT.md) for service configuration, migrations, and public HTTPS verification.
+Run `npm run build:editor` to build the frontend editor bundle, then run `npm start` to start the server. Railway uses `npm start`. Render uses `node server/server.js` after its build step. Follow the [production deployment guide](DEPLOYMENT.md) for service configuration, migrations, and public HTTPS verification.
 
 The [QA report](docs/qa-report.md) records the tested workflows and the outstanding hosted verification gates.
+
+Set the reference for the selected project in cloud mode. Local cloud mode and restricted hosted staging use `SUPABASE_STAGING_PROJECT_REF` and the staging URL and key. If both project references are configured, they must differ.

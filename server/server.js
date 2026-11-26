@@ -5,18 +5,22 @@ import { readFile } from 'node:fs/promises';
 import { createGenerator } from './generation.js';
 import { GatewayError, validateInput } from './validation.js';
 import { addLiveReload } from './dev-reload.js';
-import { createCloud } from './cloud.js';
+import { createCloud, isHosted } from './cloud.js';
 import { addProjectRoutes, reserveGeneration } from './projects.js';
 
-const hosted = process.env.NODE_ENV === 'production';
-const onRailway = Boolean(process.env.RAILWAY_ENVIRONMENT_ID);
-if (!hosted) {
+if (process.env.NODE_ENV !== 'test' && !isHosted(process.env)) {
   dotenv.config({
     path: fileURLToPath(new URL('../.env', import.meta.url)),
+    override: false,
     quiet: true,
   });
 }
 
+const hosted = isHosted(process.env);
+if (process.env.RAILWAY_ENVIRONMENT_ID && process.env.PORT === undefined) {
+  console.error('Railway requires an assigned PORT.');
+  process.exit(1);
+}
 const port = Number(process.env.PORT ?? 3000);
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   console.error('PORT must be an integer between 1 and 65535.');
@@ -58,7 +62,21 @@ app.use((_request, response, next) => {
 });
 
 api.get('/health', (_request, response) => {
-  response.json({ status: 'ok' });
+  response.set('Cache-Control', 'no-store');
+  const environment = process.env.DRAFTFORGE_STAGING === '1' ? 'staging' : hosted ? 'production' : 'development';
+  response.json({ status: 'ok', environment });
+});
+
+api.get('/ready', async (_request, response) => {
+  response.set('Cache-Control', 'no-store');
+  if (!cloud) return response.json({ status: 'ready' });
+  try {
+    const result = await cloud.provider('/auth/v1/settings', { signal: AbortSignal.timeout(2000) });
+    if (result.ok) return response.json({ status: 'ready', supabase: 'available' });
+  } catch {
+    // Readiness reports availability without publishing provider errors.
+  }
+  response.status(503).json({ status: 'unavailable', supabase: 'unavailable' });
 });
 
 const json = express.json({ limit: '256kb' });
@@ -105,6 +123,7 @@ for (const [stage, paths] of Object.entries({
     }
     // Reject invalid payloads before reserving a user’s generation budget.
     if (cloud) validateInput(stage, request.body);
+    if (response.destroyed) return;
     const controller = new AbortController();
     const abort = () => controller.abort();
     response.once('close', abort);
@@ -152,7 +171,7 @@ for (const [stage, paths] of Object.entries({
       response.end();
     } finally {
       response.off('close', abort);
-      if (finish) void finish(succeeded);
+      if (finish) await finish(succeeded);
     }
   });
 }
@@ -162,7 +181,7 @@ api.use((_request, response) => {
 });
 
 app.use('/api', api);
-if (liveReload) addLiveReload(app, publicDirectory);
+const stopLiveReload = liveReload ? addLiveReload(app, publicDirectory) : null;
 if (cloud) {
   app.use((request, response, next) => {
     let path;
@@ -180,7 +199,7 @@ app.use((_request, response) => {
 
 app.use((error, _request, response, next) => {
   if (response.headersSent) {
-    return next(error);
+    return next(new Error('Request failed after response started.'));
   }
 
   if (error instanceof GatewayError) {
@@ -197,11 +216,11 @@ app.use((error, _request, response, next) => {
     return response.status(status).json({ error: messages[status] ?? 'Request rejected.' });
   }
 
-  console.error('Unexpected request error:', error.code ?? error.name);
+  console.error('Unexpected request error.');
   response.status(500).json({ error: 'Internal server error.' });
 });
 
-const host = hosted || onRailway ? '0.0.0.0' : '127.0.0.1';
+const host = hosted ? '0.0.0.0' : '127.0.0.1';
 const server = app.listen(port, host);
 
 server.on('listening', () => {
@@ -213,3 +232,22 @@ server.on('error', (error) => {
   console.error(`Could not start DraftForge AI on port ${port}: ${error.message}`);
   process.exitCode = 1;
 });
+
+let shuttingDown = false;
+function shutdown() {
+  if (shuttingDown) return;
+  shuttingDown = true;
+  stopLiveReload?.();
+  const deadline = setTimeout(() => server.closeAllConnections(), 10000);
+  deadline.unref();
+  server.close((error) => {
+    clearTimeout(deadline);
+    if (error) {
+      console.error('Could not close the HTTP listener:', error.code);
+      process.exitCode = 1;
+    }
+  });
+}
+
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

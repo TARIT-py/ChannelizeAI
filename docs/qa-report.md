@@ -1,10 +1,10 @@
 # DraftForge AI quality assurance report
 
-25 November 2026
+Initial report 25 November 2026. Latest recorded run 26 November 2026.
 
 ## Executive summary
 
-**Not ready for a public production deployment.** The Chromium workspace and local server are ready for a controlled demonstration using saved documents. Live Gemini completed two full research-to-article runs and all five paragraph actions. One live research case still failed after retries, so a demonstration that depends on every live request succeeding has a known risk. Hosted authentication, account isolation, and direct Supabase Data API behavior remain release gates. No production data was changed.
+**Latest recorded QA run:** The final product-alignment run on Node 24.21.0 passed 10 integration tests and 16 Chromium tests locally using fixtures and embedded PostgreSQL. Production, Railway staging, live Gemini, and remote Supabase acceptance remain unverified for this revision. Earlier results below are historical evidence, including limited live provider checks through local Express.
 
 ## Architecture and coverage
 
@@ -85,7 +85,7 @@ The large draft reopened with identical content. No browser page errors were see
 | Live research can still fail after automatic retries | High for a live demonstration | Submit the minimal handwriting topic. The live run ended in `GEMINI_UNAVAILABLE`, HTTP 503. Other live inputs completed, and the staged fixture verified exponential backoff and manual recovery. | Left the Gemini model, timeout, and retries in place. No application-side failure to preserve data was reproduced. |
 | Ambiguous or unsupported statements in AI output | Medium | Submit “Mercury” with no context, or inspect an article based on the fictional workshop notes. The model selected one interpretation and introduced a general benefit beyond the supplied evidence. | Recorded as a model-output limitation. Editorial review is required for publication. |
 
-## Counts and release decision
+## Historical counts and release decision
 
 | Suite or matrix | Executed | Passed | Failed | Blocked |
 | --- | ---: | ---: | ---: | ---: |
@@ -101,17 +101,17 @@ Counts exclude diagnostic reruns, PDFKit, the development reload check, the brow
 
 One application defect was confirmed and fixed. Two open AI reliability and quality findings remain, alongside the hosted and Firefox verification blockers. Before public deployment, run both hosted acceptance suites on staging with disposable accounts and run browser regressions on a working Firefox runner. For a live demonstration, confirm the Gemini path just before the session and keep a saved draft available to demonstrate editing and export if the provider is unavailable.
 
-## Final delivery retest
+## Historical delivery retest
 
 | Check | Result |
 | --- | --- |
 | Chromium and integration | All 15 Chromium cases and all five Node integration cases passed. The browser run reopened five independently edited drafts after refresh, downloaded Markdown, and generated an actual PDF. The DOCX integration test inspected the Word package and its document XML. |
-| Live Gemini | The generation pipeline and independent paragraph revision smoke tests both passed on the final run. The earlier “Handwriting” case also returned HTTP 200 on retest. A separate attempt exhausted outline retries with Google's high-demand HTTP 503 response. Provider availability remains an open risk for a live demonstration. |
+| Live Gemini | The generation pipeline and independent paragraph revision smoke tests both passed in this earlier retest. The earlier “Handwriting” case also returned HTTP 200 on retest. A separate attempt exhausted outline retries with Google's high-demand HTTP 503 response. Provider availability remains an open risk for a live demonstration. |
 | Live Supabase staging | All three migration versions matched the dedicated staging project. Local cloud-mode Express used live Supabase Auth and PostgREST. Two disposable accounts exercised sign-in, two independent drafts, an update and version history, reopening in a fresh session, account isolation, and deletion. Both test accounts were removed. Render-hosted HTTPS, email delivery and the hosted session-revocation suite remain pending. |
 | Firefox on macOS | One API-only case passed. Fourteen UI cases were blocked by Playwright Firefox failing to open its temporary profile, including a retry using a different temporary directory. |
 | Dependencies and Git | Full and production-only npm audits reported zero vulnerabilities. Git history was reviewed. The credential scan found zero matches across 138 historical blobs and 52 tracked paths before this update. Only `.env.example` was tracked among environment files. |
 
-## Live Supabase multi-account audit
+## Historical live Supabase multi-account audit
 
 26 November 2026. The audit used two preconfigured, email-confirmed disposable accounts against the linked DraftForge-AI-Staging Supabase project. An isolated loopback Express process served the unchanged application in cloud mode. Chromium used separate browser contexts for Accounts A and B. Only records created for this audit were targeted for writes and deletion. Production was outside the audit.
 
@@ -150,3 +150,58 @@ All seven audit drafts and their version snapshots were removed. The two preconf
 The separate regression rerun passed all 15 Chromium cases and all five integration cases. These suites used fixtures and embedded PostgreSQL. The authenticated staging rows above record the live Gemini, Supabase and browser evidence.
 
 **Deployment assessment.** The audited workflows passed against staging Supabase through loopback Express. Public deployment still requires an HTTPS staging acceptance run for secure cookies, email confirmation and recovery, and provider session expiry. The standing Firefox and AI reliability findings from earlier runs still apply.
+
+## Railway production repair verification — 26 November 2026
+
+Railway's configured `SUPABASE_URL` was a Supabase Dashboard page. The configured `APP_ORIGIN` matched the Railway HTTPS domain. The application's previous generic HTTPS error covered both URLs. The latest inspected Railway deployment was marked crashed, used Node 26.13.1, and had no configured healthcheck. The public health endpoint returned Railway's fallback HTTP 404 on the final check.
+
+| Check | Result | Evidence |
+| --- | --- | --- |
+| Clean Node 24.21.0 production install, editor build and `npm start` | PASS | Used a temporary checkout copy with production dependencies and isolated fixture settings. Express bound to the assigned port on `0.0.0.0`. Health returned 200, the served editor asset matched the built file, the anonymous projects request returned 401, and the home page returned 303 to `/account`. |
+| Node integration | 8 passed | Process startup and failure cases, cloud configuration, mock PKCE and sessions, embedded PostgreSQL ownership and isolation, backups, and DOCX. |
+| Playwright Chromium | 15 passed | Editor, multiple drafts, version history, project workflows, and fixture-backed Gemini failure handling. |
+| Playwright Firefox | 1 passed, 14 blocked | The API-only case passed. Firefox exited on launch because it could not open its temporary profile. |
+| Local development | PASS | `npm run dev` bound to loopback. The dashboard and development health endpoint returned 200. |
+| Dependency and Git checks | PASS | `npm audit` reported zero vulnerabilities. `git diff --check` passed. The tracked-file credential-pattern scan found zero matches. |
+| Live Supabase and Gemini suites | 4 skipped | The hosted tests require disposable accounts on configured staging. The Gemini tests require explicit opt-in and make paid API requests. |
+| Live Railway | BLOCKED | Replace `SUPABASE_URL` with the Project URL, pin Railpack to Node 24, configure the deployment healthcheck, and deploy the reviewed Git commit. Hosted auth and generation remain unverified for this release. |
+
+See [Railway production setup](../DEPLOYMENT.md#railway-production) for service variables, commands, and the release checks.
+
+### Railway stabilisation follow-up
+
+On Node 24.21.0, a clean `npm ci`, editor build, and an isolated production `npm start` passed. Startup served the prebuilt editor without running a second build. The integration suite passed 10 tests, including credential selection with both environments configured, readiness during a mocked provider outage, graceful SIGTERM, concurrent draft creation, and generation reservation cleanup. Chromium passed all 15 cases. Firefox's API case passed, while 14 browser cases could not launch because Firefox could not open its temporary profile. The four opt-in live tests were skipped. The package audit reported zero advisories, and no live deployments or migrations were performed.
+
+Keep Railway's healthcheck on `/api/health`. Use `/api/ready` to check the selected Supabase Auth API independently. Live provider availability, the Railway shutdown path, and full Gemini timeout and disconnect coverage remain pending.
+
+### First production deployment safeguards
+
+Startup now rejects a missing or disabled staging flag in the Railway staging environment and rejects an application origin that disagrees with the Railway public domain. The isolated cloud fixture verifies callback URL generation and checks that a dropped Supabase connection makes readiness return 503 while liveness stays healthy. Rollback and deployment-drain settings are documented in the Railway runbook. Production credentials, provider availability, migration state, and callbacks still require live acceptance.
+
+## Research-first product alignment
+
+The workspace now lets users edit the structured brief and outline in their existing review panels. Generate Blog reuses both reviewed artifacts when present, starts with the outline if only the brief is available, and runs all three stages from a blank workspace. Changing the brief leaves the current outline available for review. Link suggestions remain research leads, and the original notes remain visible and saved. Tone and word target reach the Gemini request, but live style, length, and evidence fidelity still need acceptance.
+
+Production and staging each require their own project reference. Supplying the other reference is optional and enables the same-project guard. Hosted targets only read the scoped URL and publishable key for the selected environment. Legacy anon JWTs must contain the matching reference. Opaque publishable keys are checked by Supabase when used. The hosted staging revocation test still requires both references to guard its direct staging API calls.
+
+### Database security by table
+
+| Table | Access and ownership |
+| --- | --- |
+| `public.projects` | RLS applies ownership and active-session policies to all operations. Authenticated users can read or delete their rows, insert permitted columns for their own account, and update the document column. An owner-scoped legacy ID prevents duplicate imports. |
+| `public.project_versions` | RLS permits authenticated reads only when the current session is active and the parent project belongs to the user. An internal trigger records versions. The parent foreign key cascades on deletion. |
+| `public.generation_usage` | RLS is enabled and direct application-role access is revoked. The reservation and completion RPCs require an active session and scope changes to the authenticated owner. |
+| `auth.users`, `auth.sessions` | Supabase-managed tables. The app migrations reference the user ID and check session ownership and expiry via a restricted database function. Deployed provider grants and session behavior need hosted verification. |
+
+### API boundary
+
+| Routes | Reviewed behavior |
+| --- | --- |
+| `GET /api/health`, `GET /api/ready` | Public. Liveness requires no provider call. Readiness checks the selected Supabase Auth settings endpoint on a bounded timeout. It does not exercise authenticated project queries or Gemini. |
+| `GET /account`, `GET /auth/callback`, `GET /auth/session`, `POST /auth/:action` | Account page and PKCE callback are public entry points. Session lookup requires an active session. Mutations enforce the canonical origin, account rate limit, and action-specific validation. |
+| `GET /api/projects`, `POST /api/projects`, `GET /api/projects/:id/versions`, `PATCH /api/projects/:id`, `DELETE /api/projects/:id` | Cloud authentication precedes routing. Requests pass user tokens to the RLS-protected API. UUIDs and documents are validated, and edit and delete operations check expected versions. |
+| `POST /api/research`, `/api/research-brief`, `/api/outline`, `/api/generate`, `/api/article`, `/api/revise`, `/api/export/docx` | Cloud mode requires a session. Generation validates bounded inputs, uses server-only credentials, enforces account usage, and handles provider errors and cancellation. Export validates the document body. Browser-only mode remains available on loopback. |
+
+The three existing migrations were applied in the local embedded PostgreSQL test only. No remote migration, deployment, credential change, or database write was made.
+
+The latest recorded QA run, the local fixture-backed product-alignment run, passed 10 integration tests and 16 Chromium tests on Node 24.21.0. The new browser case checked that edits, tone, and word target reach the mocked Gemini request, that Generate Blog skips completed stages, and that both edited artifacts are saved. An occupied default test port blocked the first launch. The suite passed on an alternate port. Firefox and live provider acceptance were outside this rerun.

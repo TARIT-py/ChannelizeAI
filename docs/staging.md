@@ -25,14 +25,22 @@ Supabase Auth owns user identities. [The migration](../supabase/migrations/20261
 
 ### Migration commands
 
-Run `npm run db:verify` to apply and check every SQL migration in an isolated embedded database. For an approved hosted target, confirm the Supabase project reference, make a database backup, and use `supabase link --project-ref YOUR_PROJECT_REF`, `supabase db push --dry-run`, then `supabase db push`. Use Supabase CLI login or a private `SUPABASE_ACCESS_TOKEN`. Supply the database password privately if prompted. Never run a database reset against staging.
+Run `npm run db:verify` to check the SQL in isolated embedded PostgreSQL. A passing local test does not authorize remote migration execution.
+
+Before applying a remote migration:
+
+1. Confirm the intended Supabase project reference and inspect its existing migration history with read-only access.
+2. Review the pending SQL and its impact. Confirm the backup and recovery plan, then review the output of `supabase db push --dry-run` against the verified target.
+3. Obtain explicit approval for the reviewed SQL and target project before running `supabase db push` or applying SQL in the dashboard. Production requires separate explicit approval. Staging approval does not authorize production migrations.
+
+Use Supabase CLI login or a private `SUPABASE_ACCESS_TOKEN`. Supply the database password privately if prompted. Never run a database reset against staging.
 
 ## External setup
 
-1. Create or identify a dedicated Supabase staging project. Apply all three SQL migrations in filename order in the SQL Editor, or through a linked Supabase CLI. Apply them before deploying the updated app because session verification depends on the second migration. Establish backups and rehearse restoring them before migrating important projects.
+1. Create or identify a dedicated Supabase staging project. Follow the migration review and approval steps above. Before deploying the updated app, verify that the three required migrations are applied in filename order. Apply only approved pending migrations.
 2. Enable email/password authentication, require email confirmation, and configure SMTP for actual test recipients. Set the site URL to the staging HTTPS origin and allowlist its exact `/auth/callback` URL. Use confirmation and recovery email flows that redirect to the application with a PKCE code. Open the link in the browser that initiated the request.
 3. Create two distinct verified staging test accounts. Put both emails in the staging allowlist. Keep their passwords out of Git and chat.
-4. Authorize GitHub access in Render and provision the Blueprint only after its plan is approved. Set `APP_ORIGIN` to the exact HTTPS origin, and configure `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `STAGING_ALLOWED_EMAILS`, a fresh staging `GEMINI_API_KEY`, and a 32-byte random `SESSION_SECRET` encoded as 64 hex characters. Generate the session secret privately. A Supabase service-role key is unnecessary. The Blueprint disables automatic deploys and uses Node 22 and `/api/health`.
+4. Authorize GitHub access in Render and provision the Blueprint only after its plan is approved. Set `APP_ORIGIN` to the exact HTTPS origin, and configure `SUPABASE_STAGING_URL`, `SUPABASE_STAGING_PUBLISHABLE_KEY`, `STAGING_ALLOWED_EMAILS`, a fresh staging `GEMINI_API_KEY`, and a 32-byte random `SESSION_SECRET` encoded as 64 hex characters. Generate the session secret privately. A Supabase service-role key is unnecessary. The Blueprint disables automatic deploys and uses Node 22 and `/api/health`.
 5. Verify DNS and TLS. Disable the default Render subdomain after the custom domain works. Staging accounts must be allowlisted. If the perimeter must also hide the account page and static assets, add an ingress access gate before provisioning.
 6. Verify email signup and recovery, session refresh and revocation, authenticated project persistence across devices, and cross-account denial. Roll back the app to a compatible release if needed. Use the separate database restore procedure for data recovery.
 
@@ -41,7 +49,7 @@ Run `npm run db:verify` to apply and check every SQL migration in an isolated em
 | Where | Value |
 | --- | --- |
 | Render environment | `APP_ORIGIN` is the exact HTTPS origin with no path. |
-| Supabase project API settings to Render | `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` from the same staging project. Use the publishable key. |
+| Supabase project API settings to Render | `SUPABASE_STAGING_URL` and `SUPABASE_STAGING_PUBLISHABLE_KEY` from the same staging project. Use the publishable key. |
 | Render secret | `SESSION_SECRET`, a fresh value from `openssl rand -hex 32`. Rotating it invalidates existing DraftForge cookies. |
 | Render secret | `GEMINI_API_KEY`, a dedicated staging key. `GEMINI_MODEL` is optional. |
 | Render staging allowlist | `STAGING_ALLOWED_EMAILS`, a comma-separated list of approved verified accounts. |
@@ -63,3 +71,7 @@ At the original browser origin, open **My Drafts → Back Up Projects** and reta
 - For staging, use disposable verified accounts and perform the hosted acceptance checklist above. Real generation may consume staging quota.
 
 For the opt-in hosted smoke test, set `DRAFTFORGE_CLOUD_URL`, `DRAFTFORGE_TEST_USER_A`, `DRAFTFORGE_TEST_PASSWORD_A`, `DRAFTFORGE_TEST_USER_B`, and `DRAFTFORGE_TEST_PASSWORD_B` in a private environment. Run `DRAFTFORGE_RUN_CLOUD_LIVE=1 npm run test:cloud:live`. It tests separate sessions, project isolation, real generation and DOCX export, then removes the test project it created. Email delivery and confirmation still require a manual check.
+
+Set `SUPABASE_STAGING_PROJECT_REF` for staging startup. The staging live revocation test also requires `SUPABASE_PRODUCTION_PROJECT_REF` as an independent guard. Local cloud mode and restricted hosted staging use only the staging URL and key.
+
+For Railway staging use a separate environment named `staging`, with `DRAFTFORGE_STAGING=1`, the staging URL and key, and `STAGING_ALLOWED_EMAILS`. Use Node 24, build with `npm run build:editor`, start with `npm start`, and use `/api/health` for Railway's healthcheck. Verify `/api/ready` separately before live acceptance.

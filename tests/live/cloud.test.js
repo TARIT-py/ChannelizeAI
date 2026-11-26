@@ -9,6 +9,10 @@ test('hosted acceptance uses two accounts and reopens a project in a second sess
   const env = process.env;
   const base = new URL(env.DRAFTFORGE_CLOUD_URL);
   assert.ok(base.protocol === 'https:' || (base.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(base.hostname)));
+  const health = await fetch(new URL('/api/health', base), { redirect: 'error', signal: AbortSignal.timeout(5000) });
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { status: 'ok', environment: 'staging' },
+    'The live test target must report staging before any account or project operation.');
   assert.ok(env.DRAFTFORGE_TEST_USER_A && env.DRAFTFORGE_TEST_USER_B &&
     env.DRAFTFORGE_TEST_PASSWORD_A && env.DRAFTFORGE_TEST_PASSWORD_B);
   assert.notEqual(env.DRAFTFORGE_TEST_USER_A, env.DRAFTFORGE_TEST_USER_B);

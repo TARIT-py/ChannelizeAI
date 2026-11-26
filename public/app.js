@@ -615,6 +615,73 @@ function renderOutline(container) {
   }
 }
 
+function addReviewEditor(container, name, data) {
+  const panel = document.createElement('details');
+  panel.className = 'original-material';
+  appendText(panel, 'summary', name === 'brief' ? 'Edit research brief' : 'Edit outline');
+  const form = document.createElement('form');
+  const edited = structuredClone(data);
+  const fields = [];
+  const labels = {
+    suppliedFindings: 'Supplied findings', keyConcepts: 'Key concepts', supportingInformation: 'Supporting information',
+    researchGaps: 'Research gaps', suggestedSources: 'Suggested sources', keyPoints: 'Key points',
+  };
+
+  function addFields(record, prefix = '') {
+    for (const [key, value] of Object.entries(record)) {
+      if (key === 'sections' || key === 'subheadings') {
+        value.forEach((entry, index) => addFields(entry,
+          prefix + (key === 'sections' ? 'Section ' : 'Subheading ') + (index + 1) + ' '));
+        continue;
+      }
+      const list = Array.isArray(value);
+      const label = document.createElement('label');
+      label.className = 'field';
+      appendText(label, 'span', prefix + (labels[key] ?? key[0].toUpperCase() + key.slice(1)) +
+        (list ? ' (one per line)' : ''));
+      const input = document.createElement('textarea');
+      input.rows = 2;
+      input.value = list ? value.join('\n') : value;
+      label.append(input);
+      form.append(label);
+      fields.push({ input, record, key, list });
+    }
+  }
+
+  addFields(edited);
+  const submit = appendText(form, 'button', 'Apply changes');
+  submit.type = 'submit';
+  submit.className = 'button';
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (pendingRequest) return;
+    for (const { input, record, key, list } of fields) {
+      const value = list ? input.value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) : input.value.trim();
+      const invalid = list
+        ? value.length > 25 || value.some((line) => line.length > 2000) || (key === 'keyPoints' && !value.length)
+        : !value || value.length > 2000;
+      input.setCustomValidity(invalid
+        ? list ? 'Use up to 25 lines of 2,000 characters. Key points require at least one line.'
+          : 'Enter between 1 and 2,000 characters.'
+        : '');
+      if (!input.reportValidity()) return;
+      record[key] = value;
+    }
+    if (name === 'brief') researchBrief = edited;
+    else outline = edited;
+    renderWorkflow();
+    updateActions();
+    outputFeedback.append(generationFeedback);
+    feedback(generationStatus, name === 'brief' && outline
+      ? 'Brief updated. Review the existing outline or generate a new one before writing.'
+      : name === 'brief' ? 'Research brief updated.' : 'Outline updated.');
+    get(name === 'brief' ? 'approve-brief' : 'approve-outline').focus();
+  });
+  form.addEventListener('input', (event) => event.target.setCustomValidity(''));
+  panel.append(form);
+  container.append(panel);
+}
+
 const renderedOutput = new WeakMap();
 
 function renderWorkflow() {
@@ -622,7 +689,10 @@ function renderWorkflow() {
     const container = get(`${name}-content`);
     if (renderedOutput.get(container) !== data) {
       container.replaceChildren();
-      if (data) render(container);
+      if (data) {
+        render(container);
+        addReviewEditor(container, name, data);
+      }
       renderedOutput.set(container, data);
     }
     container.hidden = !data;
@@ -840,7 +910,8 @@ form.addEventListener('submit', (event) => {
   if (event.submitter === get('research-only')) {
     runWorkflow(['research'], event.submitter);
   } else if (mayReplaceArticle()) {
-    runWorkflow(['research', 'outline', 'generate'], generate);
+    const stages = researchBrief ? (outline ? ['generate'] : ['outline', 'generate']) : ['research', 'outline', 'generate'];
+    runWorkflow(stages, generate);
   }
 });
 

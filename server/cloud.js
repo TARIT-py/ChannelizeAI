@@ -5,47 +5,110 @@ const digest = (value) => createHash('sha256').update(value).digest();
 const invalid = () => new GatewayError(400, 'BAD_AUTH_INPUT', 'Check the email address and password.');
 const unauthorized = () => new GatewayError(401, 'SIGN_IN_REQUIRED', 'Sign in to continue.');
 
-function parseConfiguredUrl(value, name) {
+export function isHosted(env) {
+  return env.NODE_ENV === 'production' || Boolean(env.RAILWAY_ENVIRONMENT_ID);
+}
+
+function parseConfiguredUrl(value, name, hosted) {
+  const input = value?.trim();
+  if (!input) throw new Error(name + ' is required in cloud mode.');
+
+  let url;
   try {
-    return new URL(value);
+    url = new URL(input);
   } catch {
     throw new Error(name + ' must be a valid URL.');
   }
+  const hostname = url.hostname.replace(/\.$/, '');
+  if (name.endsWith('_URL') && name.startsWith('SUPABASE_') && ['supabase.com', 'www.supabase.com', 'app.supabase.com'].includes(hostname)) {
+    throw new Error(name + ' must be the Project URL from Supabase Connect (for example https://your-project.supabase.co).');
+  }
+  if (!/^https?:\/\/[^/\\?#@\s]+\/*$/i.test(input) || !url.hostname || url.username || url.password) {
+    throw new Error(name + ' must be an HTTP(S) origin without credentials, a path, query or fragment.');
+  }
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (url.protocol !== 'https:' && (hosted || !loopback)) {
+    throw new Error(name + ' must use HTTPS. HTTP is allowed only on loopback outside production.');
+  }
+  return new URL(url.origin);
 }
 
-function legacyKeyRole(key) {
+function legacyKeyClaims(key) {
   if (key.split('.').length !== 3) return null;
   try {
-    return JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString())?.role;
+    return JSON.parse(Buffer.from(key.split('.')[1], 'base64url').toString());
   } catch {
     return null;
   }
 }
 
 export function createCloud(env) {
-  const enabled = env.DRAFTFORGE_MODE === 'cloud' || env.NODE_ENV === 'production';
-  if (!enabled) return null;
-  const { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, SESSION_SECRET, APP_ORIGIN } = env;
-  if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || !APP_ORIGIN ||
-      !SESSION_SECRET || !/^[a-f0-9]{64}$/i.test(SESSION_SECRET)) {
-    throw new Error('Cloud mode needs SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, APP_ORIGIN and a 32-byte hex SESSION_SECRET.');
+  const hosted = isHosted(env);
+  if (!hosted && env.DRAFTFORGE_MODE !== 'cloud') return null;
+
+  const stagingFlag = env.DRAFTFORGE_STAGING ?? '0';
+  if (!['0', '1'].includes(stagingFlag)) throw new Error('DRAFTFORGE_STAGING must be 0 or 1.');
+  const staging = stagingFlag === '1';
+  if (env.RAILWAY_ENVIRONMENT_ID && env.RAILWAY_ENVIRONMENT_NAME === 'staging' && !staging) {
+    throw new Error('DRAFTFORGE_STAGING must be 1 in the Railway staging environment.');
   }
-  const keyRole = legacyKeyRole(SUPABASE_PUBLISHABLE_KEY);
-  if (SUPABASE_PUBLISHABLE_KEY.startsWith('sb_secret_') || keyRole === 'service_role' ||
-      (env.NODE_ENV === 'production' && !/^sb_publishable_[A-Za-z0-9_-]+$/.test(SUPABASE_PUBLISHABLE_KEY) && keyRole !== 'anon')) {
-    throw new Error('SUPABASE_PUBLISHABLE_KEY must be a publishable or legacy anon key.');
+  if (env.RAILWAY_ENVIRONMENT_ID && staging && env.RAILWAY_ENVIRONMENT_NAME !== 'staging') {
+    throw new Error('DRAFTFORGE_STAGING cannot be enabled on Railway outside its staging environment.');
   }
-  const url = parseConfiguredUrl(SUPABASE_URL, 'SUPABASE_URL');
-  const origin = parseConfiguredUrl(APP_ORIGIN, 'APP_ORIGIN');
-  const secure = origin.protocol === 'https:';
-  if (url.pathname !== '/' || origin.pathname !== '/' || url.search || origin.search ||
-      url.hash || origin.hash || url.username || url.password || origin.username || origin.password ||
-      ![url, origin].every((address) => address.protocol === 'https:' ||
-        (address.protocol === 'http:' && env.NODE_ENV !== 'production' && ['localhost', '127.0.0.1'].includes(address.hostname)))) {
-    throw new Error('Use HTTPS origins for cloud mode. Local HTTP origins are supported outside production.');
+  const target = hosted && !staging ? 'PRODUCTION' : 'STAGING';
+  const prefix = 'SUPABASE_' + target;
+  const hasScopedCredentials = env[prefix + '_URL'] !== undefined || env[prefix + '_PUBLISHABLE_KEY'] !== undefined;
+  const credentialPrefix = !hosted && !staging && !hasScopedCredentials &&
+    (env.SUPABASE_URL !== undefined || env.SUPABASE_PUBLISHABLE_KEY !== undefined) ? 'SUPABASE' : prefix;
+  const urlName = credentialPrefix + '_URL';
+  const keyName = credentialPrefix + '_PUBLISHABLE_KEY';
+  const url = parseConfiguredUrl(env[urlName], urlName, hosted);
+  const loopbackFixture = !hosted && env.NODE_ENV === 'test' && url.protocol === 'http:' &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  const stagingRef = env.SUPABASE_STAGING_PROJECT_REF?.trim();
+  const productionRef = env.SUPABASE_PRODUCTION_PROJECT_REF?.trim();
+  const ref = target === 'PRODUCTION' ? productionRef : stagingRef;
+  if (!loopbackFixture) {
+    if (!/^[a-z0-9]{20}$/.test(ref ?? '')) {
+      throw new Error(prefix + '_PROJECT_REF must be a 20-character Supabase project reference.');
+    }
+    if (stagingRef && stagingRef === productionRef) {
+      throw new Error('Supabase staging and production project references must differ.');
+    }
+    if (url.origin !== 'https://' + ref + '.supabase.co') {
+      throw new Error(urlName + ' must match ' + prefix + '_PROJECT_REF.');
+    }
   }
 
-  const staging = env.DRAFTFORGE_STAGING === '1';
+  const publishableKey = env[keyName]?.trim();
+  if (!publishableKey) throw new Error(keyName + ' is required in cloud mode.');
+  const claims = legacyKeyClaims(publishableKey);
+  if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(publishableKey) &&
+      !(claims?.role === 'anon' && (loopbackFixture || claims.ref === ref))) {
+    throw new Error(keyName + ' must be a publishable or legacy anon key for the selected project.');
+  }
+
+  const { SESSION_SECRET } = env;
+  if (!SESSION_SECRET || SESSION_SECRET.length !== 64 || !/^[a-f0-9]+$/i.test(SESSION_SECRET)) {
+    throw new Error('SESSION_SECRET must be exactly 64 hexadecimal characters (32 bytes).');
+  }
+  let appOrigin = env.APP_ORIGIN;
+  if (appOrigin === undefined && env.RAILWAY_ENVIRONMENT_ID && env.RAILWAY_PUBLIC_DOMAIN !== undefined) {
+    const domain = env.RAILWAY_PUBLIC_DOMAIN.trim();
+    const labels = domain.split('.');
+    if (domain.length > 253 || labels.length < 2 || !/[a-z]/i.test(labels.at(-1)) ||
+        !labels.every((label) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) {
+      throw new Error('RAILWAY_PUBLIC_DOMAIN must be a hostname when APP_ORIGIN is absent.');
+    }
+    appOrigin = 'https://' + domain;
+  }
+  const origin = parseConfiguredUrl(appOrigin, 'APP_ORIGIN', hosted);
+  if (env.RAILWAY_ENVIRONMENT_ID && env.RAILWAY_PUBLIC_DOMAIN &&
+      origin.origin !== 'https://' + env.RAILWAY_PUBLIC_DOMAIN.trim().toLowerCase()) {
+    throw new Error('APP_ORIGIN must match RAILWAY_PUBLIC_DOMAIN over HTTPS.');
+  }
+  const secure = origin.protocol === 'https:';
+
   const allowlist = new Set((env.STAGING_ALLOWED_EMAILS ?? '').split(',').map((email) => email.trim().toLowerCase()).filter(Boolean));
   if (staging && allowlist.size === 0) throw new Error('Restricted staging requires STAGING_ALLOWED_EMAILS.');
   const allowed = (email) => !staging || (typeof email === 'string' && allowlist.has(email.toLowerCase()));
@@ -83,15 +146,15 @@ export function createCloud(env) {
     response.clearCookie(cookieName(name), cookieOptions);
   }
 
-  async function provider(path, { token, method = 'GET', body, headers = {} } = {}) {
+  async function provider(path, { token, method = 'GET', body, headers = {}, signal = AbortSignal.timeout(8000) } = {}) {
     try {
       const result = await fetch(new URL(path, url), {
         method,
-        headers: { ...headers, apikey: SUPABASE_PUBLISHABLE_KEY,
+        headers: { ...headers, apikey: publishableKey,
           ...(token ? { Authorization: 'Bearer ' + token } : {}),
           ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(8000),
+        signal,
         redirect: 'error',
       });
       const data = await result.text();
@@ -101,10 +164,10 @@ export function createCloud(env) {
     }
   }
 
-  function session(response, data, recovery = false, expires = Date.now() + 7 * 86400000) {
+  function session(response, data, recovery = false, expires = Date.now() + 7 * 86400000, passwordUpdated = false) {
     if (typeof data?.access_token !== 'string' || typeof data.refresh_token !== 'string') throw unauthorized();
     const state = { access: data.access_token, refresh: data.refresh_token,
-      accessExpires: Date.now() + (Number(data.expires_in) || 3600) * 1000, expires, recovery };
+      accessExpires: Date.now() + (Number(data.expires_in) || 3600) * 1000, expires, recovery, passwordUpdated };
     setCookie(response, 'session', state, Math.max(0, expires - Date.now()));
     return state;
   }
@@ -129,7 +192,7 @@ export function createCloud(env) {
         clear(response, 'session');
         throw unauthorized();
       }
-      state = session(response, result.data, recovery, state.expires);
+      state = session(response, result.data, recovery, state.expires, state.passwordUpdated);
     }
 
     const user = await provider('/auth/v1/user', { token: state.access });
@@ -152,7 +215,7 @@ export function createCloud(env) {
       clear(response, 'session');
       throw unauthorized();
     }
-    return { id: user.data.id, email: user.data.email, token: state.access };
+    return { id: user.data.id, email: user.data.email, token: state.access, ...(recovery ? { recoveryState: state } : {}) };
   }
 
   function sameOrigin(request, _response, next) {
@@ -210,10 +273,18 @@ export function createCloud(env) {
         const password = request.body?.password;
         if (typeof password !== 'string' || password.length < 12 || password.length > 128) throw invalid();
         const user = await authorize(request, response, true);
-        const result = await provider('/auth/v1/user', { token: user.token, method: 'PUT', body: { password } });
-        if (!result.ok) throw new GatewayError(400, 'PASSWORD_REJECTED', 'Choose a different password with at least 12 characters.');
+        const state = user.recoveryState;
+        if (!state.passwordUpdated) {
+          const result = await provider('/auth/v1/user', { token: user.token, method: 'PUT', body: { password } });
+          if (!result.ok) throw new GatewayError(400, 'PASSWORD_REJECTED', 'Choose a different password with at least 12 characters.');
+        }
+        const logout = await provider('/auth/v1/logout?scope=global', { token: user.token, method: 'POST' }).catch(() => null);
+        if (!logout?.ok) {
+          setCookie(response, 'session', { ...state, passwordUpdated: true }, Math.max(0, state.expires - Date.now()));
+          throw new GatewayError(503, 'PASSWORD_SESSION_REVOCATION_FAILED',
+            'Password updated, but existing sessions could not be signed out. Retry to finish.');
+        }
         clear(response, 'session');
-        await provider('/auth/v1/logout', { token: user.token, method: 'POST' }).catch(() => null);
         return response.json({ message: 'Password updated. Sign in with the new password.' });
       }
       if (!['login', 'register', 'recover'].includes(action)) throw new GatewayError(404, 'NOT_FOUND', 'Account action not found.');
