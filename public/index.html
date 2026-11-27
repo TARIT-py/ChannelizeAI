@@ -15,7 +15,7 @@
   <div class="layout">
     <aside class="sidebar">
       <div class="sidebar-header">
-        <div class="brand" role="img" aria-label="ChannelizeAI"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name" aria-hidden="true">Channelize<span>AI</span></span></div>
+        <div class="brand" role="img" aria-label="ChannelizeAI"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name" aria-hidden="true">ChannelizeAI</span></div>
         <button class="menu-toggle button secondary" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
       </div>
       <nav id="navigation" aria-label="Workspace">
@@ -81,47 +81,50 @@
               <textarea id="research" name="researchMaterial" maxlength="32000" rows="4" placeholder="Paste notes, excerpts, or source links"></textarea>
             </div>
             <div class="brief-actions">
-              <button class="button primary research-only" id="research-only" type="submit">
-                <span class="spinner" aria-hidden="true" hidden></span>
-                <span>Generate Research Brief</span>
-              </button>
-              <button class="button secondary generate" id="generate" type="submit">
-                <span class="spinner" aria-hidden="true" hidden></span>
-                <span>Generate Blog</span>
-              </button>
+              <button class="button secondary" id="research-only" type="submit">Generate Research Brief</button>
+              <button class="button primary" id="generate" type="submit">Generate Blog</button>
             </div>
             <div id="generation-feedback">
               <p id="generation-status" class="feedback" role="status">Review each stage, or generate the full blog in one pass.</p>
-              <button class="button secondary stage-action" id="retry-generation" type="button" hidden>
-                <span class="spinner" aria-hidden="true" hidden></span>
-                <span id="retry-generation-label">Retry Generation</span>
-              </button>
+              <span class="generation-check" aria-hidden="true"></span>
             </div>
           </form>
         </section>
 
-        <section class="card output-card" aria-labelledby="output-heading">
+        <section class="card output-card" aria-label="Project output">
+          <section class="generation-view" id="generation-view" aria-labelledby="generation-heading" hidden>
+            <div class="generation-brand">
+              <span class="brand-mark" aria-hidden="true"></span>
+              <span class="brand-name">ChannelizeAI</span>
+            </div>
+            <h2 id="generation-heading" tabindex="-1">Creating your project</h2>
+            <p class="generation-topic" id="generation-topic"></p>
+            <div id="generation-steps"></div>
+            <div id="generation-detail"></div>
+            <div class="generation-actions">
+              <button class="button secondary" id="cancel-generation" type="button">Cancel generation</button>
+              <button class="button primary" id="retry-generation" type="button" hidden>Retry generation</button>
+            </div>
+          </section>
           <header class="card-header">
             <h2 id="output-heading">Output workspace</h2>
-            <ol class="workflow" aria-label="Generation progress">
+            <ol class="workflow" id="workflow" aria-label="Generation progress">
               <li id="research-stage" data-state="pending">
+                <span class="step-track" aria-hidden="true"></span>
                 <span class="step-marker" aria-hidden="true"></span>
-                <span class="step-label">Research</span>
+                <span class="step-label">Research brief</span>
                 <span class="step-state">Pending</span>
               </li>
               <li id="outline-stage" data-state="pending">
+                <span class="step-track" aria-hidden="true"></span>
                 <span class="step-marker" aria-hidden="true"></span>
-                <span class="step-label">Outline</span>
+                <span class="step-label">Article outline</span>
                 <span class="step-state">Pending</span>
               </li>
               <li id="writing-stage" data-state="pending">
+                <span class="step-track" aria-hidden="true"></span>
                 <span class="step-marker" aria-hidden="true"></span>
-                <span class="step-label">Writing</span>
-                <span class="step-state">Pending</span>
-              </li>
-              <li id="draft-stage" data-state="pending">
-                <span class="step-marker" aria-hidden="true"></span>
-                <span class="step-label">Final Draft</span>
+                <span class="step-label">Draft article</span>
                 <span class="step-state">Pending</span>
               </li>
             </ol>
@@ -140,7 +143,6 @@
             </div>
             <div class="generated-content research-review" id="brief-content" hidden></div>
             <button class="button primary stage-action" type="button" id="approve-brief" hidden>
-              <span class="spinner" aria-hidden="true" hidden></span>
               <span>Approve Brief &amp; Generate Outline</span>
             </button>
           </section>
@@ -152,7 +154,6 @@
             </div>
             <div class="generated-content outline-review" id="outline-content" hidden></div>
             <button class="button primary stage-action" type="button" id="approve-outline" hidden>
-              <span class="spinner" aria-hidden="true" hidden></span>
               <span>Approve Outline &amp; Generate Blog</span>
             </button>
           </section>

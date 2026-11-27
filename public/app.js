@@ -16,8 +16,12 @@ const generate = get('generate');
 const generationStatus = get('generation-status');
 const generationFeedback = get('generation-feedback');
 const outputFeedback = get('output-feedback');
+const generationView = get('generation-view');
+const generationHeading = get('generation-heading');
+const workflow = get('workflow');
+const cancelGeneration = get('cancel-generation');
 const retryButton = get('retry-generation');
-let failedStage;
+let generationRun;
 const draftStatus = get('draft-status');
 const tabs = [...document.querySelectorAll('[role="tab"]')];
 const menu = document.querySelector('.menu-toggle');
@@ -58,11 +62,15 @@ function showToast(message) {
 }
 
 function feedback(element, message, isError = false) {
-  element.textContent = message;
-  element.dataset.error = String(isError);
   if (element === generationStatus) {
     generationFeedback.dataset.state = isError ? 'failed' : '';
+    const text = document.createElement('span');
+    text.textContent = message;
+    element.replaceChildren(text);
+  } else {
+    element.textContent = message;
   }
+  element.dataset.error = String(isError);
 }
 
 function openMarkdownFallback() {
@@ -212,8 +220,7 @@ function showProject(project = null, focus = true) {
   resetRevision?.();
   activeDraft = project;
   showProjectTitle(project);
-  failedStage = null;
-  retryButton.hidden = true;
+  closeGenerationView();
   form.reset();
   topic.setCustomValidity('');
   for (const [name, value] of Object.entries(project ?? preferences)) {
@@ -240,11 +247,19 @@ function showProject(project = null, focus = true) {
   selectTab(get(project?.markdown ? 'final-tab' : outline ? 'outline-tab' : 'brief-tab'));
   updateActions();
   setMenu(false);
-  if (focus) (project?.markdown ? get('final-tab') : topic).focus();
+  if (focus) {
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      get('workspace-title').animate([{ opacity: .55, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }],
+        { duration: 200, easing: 'ease-out' });
+    }
+    (project?.markdown ? get('final-tab') : topic).focus();
+  }
 }
 
 function showProjectTitle(project) {
-  get('workspace-title').textContent = project ? projectLibrary.titleOf(project) : 'Writing workspace';
+  const title = project ? projectLibrary.titleOf(project) : 'Writing workspace';
+  get('workspace-title').textContent = title;
+  document.title = `${title} · ChannelizeAI`;
 }
 
 const projectLibrary = createProjectLibrary({
@@ -448,15 +463,21 @@ settingsForm.addEventListener('submit', (event) => {
 const generationStages = {
   research: {
     button: get('research-only'), stage: 'research-stage', tab: 'brief-tab',
-    key: 'researchBrief', name: 'Research brief', busy: 'Generating research brief…',
+    key: 'researchBrief', name: 'Research brief',
+    busy: 'Developing a research brief from your topic and any material you supplied.',
+    ready: 'Research brief ready. Review it before generating the outline.',
   },
   outline: {
     button: get('approve-brief'), stage: 'outline-stage', tab: 'outline-tab',
-    key: 'outline', name: 'Blog outline', busy: 'Generating blog outline…',
+    key: 'outline', name: 'Blog outline',
+    busy: 'Organising the research brief into sections and key points.',
+    ready: 'Outline ready. Review it before generating the article.',
   },
   generate: {
     button: get('approve-outline'), stage: 'writing-stage', tab: 'final-tab',
-    key: 'article', name: 'Final blog', busy: 'Writing final blog…',
+    key: 'article', name: 'Final blog',
+    busy: 'Writing the article from the brief and outline using your selected tone and length.',
+    ready: 'Article ready to edit, save, or export.',
   },
 };
 
@@ -671,10 +692,12 @@ function addReviewEditor(container, name, data) {
     else outline = edited;
     renderWorkflow();
     updateActions();
-    outputFeedback.append(generationFeedback);
-    feedback(generationStatus, name === 'brief' && outline
-      ? 'Brief updated. Review the existing outline or generate a new one before writing.'
-      : name === 'brief' ? 'Research brief updated.' : 'Outline updated.');
+    if (!generationRun) {
+      outputFeedback.append(generationFeedback);
+      feedback(generationStatus, name === 'brief' && outline
+        ? 'Brief updated. Review the existing outline or generate a new one before writing.'
+        : name === 'brief' ? 'Research brief updated.' : 'Outline updated.');
+    }
     get(name === 'brief' ? 'approve-brief' : 'approve-outline').focus();
   });
   form.addEventListener('input', (event) => event.target.setCustomValidity(''));
@@ -704,23 +727,35 @@ function renderWorkflow() {
 }
 
 function renderProgress() {
-  const labels = { pending: 'Pending', active: 'In progress', complete: 'Complete', failed: 'Failed' };
-  const failedIndicator = generationStages[failedStage]?.stage;
-  for (const [id, complete] of [
-    ['research-stage', researchBrief], ['outline-stage', outline],
-    ['writing-stage', generatedArticle], ['draft-stage', generatedArticle],
-  ]) {
-    const step = get(id);
+  const labels = { pending: 'Pending', active: 'In progress', complete: 'Complete', failed: 'Failed', cancelled: 'Cancelled' };
+  const results = { research: researchBrief, outline, generate: generatedArticle };
+  for (const [stage, details] of Object.entries(generationStages)) {
+    const step = get(details.stage);
+    const complete = results[stage];
     let state = complete ? 'complete' : 'pending';
-    if (step.hasAttribute('aria-current')) state = 'active';
-    else if (id === failedIndicator && generationStatus.dataset.error === 'true') state = 'failed';
+    step.hidden = false;
+    if (generationRun) {
+      const index = generationRun.stages.indexOf(stage);
+      step.hidden = index === -1;
+      state = 'pending';
+      if (index >= 0 && index < generationRun.index) state = 'complete';
+      if (index === generationRun.index) state = generationRun.state;
+    }
+    if (state === 'active') step.setAttribute('aria-current', 'step');
+    else step.removeAttribute('aria-current');
     step.dataset.state = state;
-    step.classList.toggle('complete', state === 'complete');
     step.querySelector('.step-state').textContent = labels[state];
   }
 }
 
-async function readStageResponse(response, name) {
+function closeGenerationView() {
+  generationRun = null;
+  generationView.hidden = true;
+  generationView.parentElement.removeAttribute('data-generating');
+  outputFeedback.before(workflow);
+}
+
+async function readStageResponse(response, name, signal) {
   if (!response.headers.get('content-type')?.includes('application/x-ndjson')) {
     return response.json();
   }
@@ -730,6 +765,7 @@ async function readStageResponse(response, name) {
   try {
     for (;;) {
       const { value, done } = await reader.read();
+      signal.throwIfAborted();
       if (done) throw new Error('The generation connection ended before a result arrived. Try again.');
       buffer += value;
       let newline;
@@ -754,64 +790,67 @@ async function readStageResponse(response, name) {
 }
 
 async function requestStage(stage, input, signal) {
-  const { key, stage: indicator, busy, name, tab } = generationStages[stage];
-  const panel = get(get(tab).getAttribute('aria-controls'));
-  panel.setAttribute('aria-busy', 'true');
-  get(indicator).setAttribute('aria-current', 'step');
-  feedback(generationStatus, busy);
-  generationFeedback.dataset.state = 'busy';
-  renderProgress();
-
+  const { key, name } = generationStages[stage];
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(cloudMode ? 130000 : 100000)]);
   try {
     const response = await fetch(`/api/${stage}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Accept: 'application/x-ndjson, application/json;q=0.9' },
       body: JSON.stringify(input),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(cloudMode ? 130000 : 100000)]),
+      signal: requestSignal,
     });
     if (!response.ok) {
       const data = await response.json().catch(() => null);
-      const message = typeof data?.error === 'string' ? data.error : `Server returned HTTP ${response.status}.`;
-      throw new Error(message);
+      throw new Error(typeof data?.error === 'string' ? data.error : `Server returned HTTP ${response.status}.`);
     }
-    const data = await readStageResponse(response, name);
-    signal.throwIfAborted();
+    const data = await readStageResponse(response, name, requestSignal);
+    requestSignal.throwIfAborted();
     const result = data?.[key];
-    if (!result || typeof result !== 'object' ||
-        (stage === 'generate' && !result.markdown?.trim())) {
+    if (!result || typeof result !== 'object' || Array.isArray(result) ||
+        (stage === 'generate' && (typeof result.markdown !== 'string' || !result.markdown.trim()))) {
       throw new Error('The server returned an incomplete result. Try again.');
     }
     return result;
-  } finally {
-    get(indicator).removeAttribute('aria-current');
-    panel.removeAttribute('aria-busy');
+  } catch (error) {
+    requestSignal.throwIfAborted();
+    throw error;
   }
 }
 
-async function runWorkflow(stages, button) {
+async function runWorkflow(stages, index = 0) {
   if (pendingRequest) return;
   const context = { topic: topic.value.trim(), audience: get('audience').value.trim() };
   const researchMaterial = get('research').value;
   const settings = { tone: get('tone').value, wordCount: Number(get('word-count').value) };
   const controller = new AbortController();
+  const run = { stages, index, state: 'active', markdown: article.value };
+  generationRun = run;
   pendingRequest = controller;
 
-  failedStage = null;
-  retryButton.hidden = button !== retryButton;
-  const controls = [generate, retryButton, ...Object.values(generationStages).map((entry) => entry.button)];
-  const spinner = button.querySelector('.spinner');
-  const statusHost = button === retryButton ? generationFeedback.parentElement :
-    button.type === 'submit' ? form : outputFeedback;
-  statusHost.append(generationFeedback);
+  const controls = [generate, ...Object.values(generationStages).map((entry) => entry.button)];
   for (const control of controls) control.disabled = true;
-  spinner.hidden = false;
-  lockArticle(stages.includes('generate'));
+  lockArticle(stages.slice(index).includes('generate'));
+  get('generation-steps').append(workflow);
+  get('generation-detail').append(generationFeedback);
+  get('generation-topic').textContent = context.topic;
+  generationHeading.textContent = 'Creating your project';
+  generationView.hidden = false;
+  generationView.parentElement.setAttribute('data-generating', '');
+  cancelGeneration.hidden = false;
+  retryButton.hidden = true;
 
   let current;
   try {
-    for (const stage of stages) {
-      failedStage = stage;
+    for (; run.index < stages.length; run.index++) {
+      const stage = stages[run.index];
       current = generationStages[stage];
+      feedback(generationStatus, current.busy);
+      generationFeedback.dataset.state = 'busy';
+      renderProgress();
+      if (run.index === index) {
+        generationView.scrollIntoView({ block: 'nearest' });
+        generationHeading.focus({ preventScroll: true });
+      }
       if (stage === 'research') {
         researchBrief = await requestStage(stage, { ...context, researchMaterial }, controller.signal);
         outline = null;
@@ -826,38 +865,36 @@ async function runWorkflow(stages, button) {
       }
       renderWorkflow();
       updateActions();
-      selectTab(get(current.tab), stage === stages.at(-1));
+      selectTab(get(current.tab));
     }
 
+    const focusOutput = generationView.contains(document.activeElement) || document.activeElement === document.body;
+    closeGenerationView();
     outputFeedback.append(generationFeedback);
-    const messages = {
-      research: 'Research brief ready. Review it before generating the outline.',
-      outline: 'Outline ready. Review it before generating the article.',
-      generate: 'Article ready to edit, save, or export.',
-    };
-    failedStage = null;
-    retryButton.hidden = true;
-    feedback(generationStatus, messages[stages.at(-1)]);
+    feedback(generationStatus, current.ready);
     generationFeedback.dataset.state = 'complete';
+    if (focusOutput) get(current.tab).focus();
   } catch (error) {
-    if (controller.signal.aborted) return;
+    if (generationRun !== run) return;
+    const focusRetry = generationView.contains(document.activeElement) || document.activeElement === document.body;
+    const cancelled = controller.signal.aborted;
+    run.state = cancelled ? 'cancelled' : 'failed';
+    generationHeading.textContent = cancelled ? 'Generation cancelled' : 'Generation paused';
     let message = error.message;
     if (error.name === 'TimeoutError') message = 'The request timed out. Try again.';
-    if (error instanceof TypeError) message = 'Could not complete the request. Check that ChannelizeAI is running and try again.';
-    feedback(generationStatus, `${current.name} failed. ${message}`, true);
-    get('retry-generation-label').textContent = `Retry ${current.name.toLowerCase()}`;
+    if (error instanceof TypeError) message = 'Could not complete the request. Check your connection and try again.';
+    if (error instanceof SyntaxError) message = 'The server returned an unreadable result. Try again.';
+    feedback(generationStatus, cancelled ? 'You can resume from this stage.' : `${current.name} failed. ${message}`, !cancelled);
+    retryButton.textContent = cancelled ? 'Resume generation' : `Retry ${current.name.toLowerCase()}`;
+    cancelGeneration.hidden = true;
     retryButton.hidden = false;
-    if (stages[0] !== 'research' || current !== generationStages.research) {
-      outputFeedback.append(generationFeedback);
-    }
+    generationView.parentElement.removeAttribute('data-generating');
+    if (focusRetry) retryButton.focus();
   } finally {
     pendingRequest = null;
     for (const control of controls) control.disabled = false;
-    spinner.hidden = true;
     lockArticle(false);
     renderProgress();
-    if (!retryButton.hidden && generationFeedback.dataset.state === 'failed' &&
-        (document.activeElement === button || document.activeElement === document.body)) retryButton.focus();
   }
 }
 
@@ -865,10 +902,9 @@ get('word-count').addEventListener('change', updateActions);
 
 form.addEventListener('input', (event) => {
   if (event.target === topic) topic.setCustomValidity('');
-  if (['topic', 'audience', 'researchMaterial'].includes(event.target.name) && (pendingRequest || researchBrief)) {
+  if (['topic', 'audience', 'researchMaterial'].includes(event.target.name) && (pendingRequest || generationRun || researchBrief)) {
     pendingRequest?.abort();
-    failedStage = null;
-    retryButton.hidden = true;
+    closeGenerationView();
     researchBrief = null;
     outline = null;
     generatedArticle = false;
@@ -877,8 +913,7 @@ form.addEventListener('input', (event) => {
     feedback(generationStatus, 'The blog brief changed. Generate a new research brief to continue.');
   } else if (['tone', 'wordCount'].includes(event.target.name) && pendingRequest) {
     pendingRequest.abort();
-    failedStage = null;
-    retryButton.hidden = true;
+    closeGenerationView();
     form.append(generationFeedback);
     feedback(generationStatus, 'Writing settings changed. Run generation again to use the new settings.');
   }
@@ -908,23 +943,27 @@ form.addEventListener('submit', (event) => {
   }
 
   if (event.submitter === get('research-only')) {
-    runWorkflow(['research'], event.submitter);
+    runWorkflow(['research']);
   } else if (mayReplaceArticle()) {
     const stages = researchBrief ? (outline ? ['generate'] : ['outline', 'generate']) : ['research', 'outline', 'generate'];
-    runWorkflow(stages, generate);
+    runWorkflow(stages);
   }
 });
 
 get('approve-brief').addEventListener('click', () => {
-  if (researchBrief) runWorkflow(['outline'], get('approve-brief'));
+  if (researchBrief) runWorkflow(['outline']);
 });
 
 get('approve-outline').addEventListener('click', () => {
-  if (outline && !pendingRequest && mayReplaceArticle()) runWorkflow(['generate'], get('approve-outline'));
+  if (outline && !pendingRequest && mayReplaceArticle()) runWorkflow(['generate']);
 });
 
+cancelGeneration.addEventListener('click', () => pendingRequest?.abort());
 retryButton.addEventListener('click', () => {
-  if (failedStage && !pendingRequest) runWorkflow([failedStage], retryButton);
+  if (!generationRun || pendingRequest) return;
+  const { stages, index, markdown } = generationRun;
+  if (article.value !== markdown && stages.slice(index).includes('generate') && !mayReplaceArticle()) return;
+  runWorkflow(stages, index);
 });
 
 showProject(null, false);

@@ -6,6 +6,8 @@ test('workspace navigation stays reachable when collapsed and across screen size
   page.on('pageerror', (error) => errors.push(error.message));
   await page.setViewportSize({ width: 1440, height: 960 });
   await openWorkspace(page);
+  await expect(page).toHaveTitle('Writing workspace · ChannelizeAI');
+  await expect(page.getByRole('img', { name: 'ChannelizeAI' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to workspace' })).toBeFocused();
@@ -55,6 +57,8 @@ test('account form modes fit on mobile and keep their controls', async ({ page }
   ]) {
     await page.goto('/account.html?mode=' + mode);
     await expect(page.getByRole('heading', { name: title })).toBeVisible();
+    await expect(page).toHaveTitle(`${title} · ChannelizeAI`);
+    await expect(page.getByText('ChannelizeAI', { exact: true })).toBeVisible();
     await expect(page.getByLabel(field, { exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }

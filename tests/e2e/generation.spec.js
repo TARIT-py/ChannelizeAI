@@ -54,7 +54,9 @@ test('one-click generation chains real API routes and saves all three outputs', 
   await page.getByRole('button', { name: 'Generate Blog', exact: true }).click();
 
   await expect(page.locator('#article-preview h1')).toHaveText('One-click generation');
-  await expect(page.locator('.workflow [data-state=complete]')).toHaveCount(4);
+  await expect(page.locator('.workflow [data-state=complete] .step-label')).toHaveText([
+    'Research brief', 'Article outline', 'Draft article',
+  ]);
   expect(requests.map(({ path }) => path)).toEqual(['/api/research', '/api/outline', '/api/generate']);
   expect(requests[1].body.researchBrief.suppliedFindings).toEqual(['Workshop notes on student feedback.']);
   expect(requests[2].body.researchBrief).toEqual(requests[1].body.researchBrief);
@@ -74,6 +76,70 @@ test('one-click generation chains real API routes and saves all three outputs', 
   await page.getByRole('button', { name: 'Open One-click generation' }).click();
   await expect(page.locator('#article-preview h1')).toHaveText('One-click generation');
   await expect(page.locator('#article-save-state')).toHaveText('Saved locally');
+});
+
+test('mobile progress follows each request and resumes a cancelled outline without repeating research', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openWorkspace(page);
+  const requests = generationRequests(page);
+  const routes = Object.fromEntries(['research', 'outline', 'generate'].map((stage) => [stage, Promise.withResolvers()]));
+  for (const [stage, deferred] of Object.entries(routes)) {
+    await page.route(`**/api/${stage}`, (route) => { deferred.resolve(route); }, { times: 1 });
+  }
+
+  await fillBrief(page, 'Track project progress');
+  await page.getByRole('button', { name: 'Generate Blog', exact: true }).click();
+  const progress = page.getByRole('region', { name: 'Creating your project' });
+  const stageStates = progress.locator('.step-state');
+  await expect(progress.getByText('ChannelizeAI')).toBeVisible();
+  await expect(progress.getByRole('heading')).toBeFocused();
+  await expect(stageStates).toHaveText(['In progress', 'Pending', 'Pending']);
+  await expect(progress.locator('[aria-current="step"]')).toHaveAttribute('id', 'research-stage');
+  expect(await progress.locator('#research-stage .step-track').evaluate((track) =>
+    getComputedStyle(track, '::after').animationName)).toBe('generation-sweep');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await (await routes.research.promise).continue();
+
+  const outline = await routes.outline.promise;
+  await expect(stageStates).toHaveText(['Complete', 'In progress', 'Pending']);
+  await expect(page.locator('#generation-status')).toContainText('Organising the research brief');
+  await progress.getByRole('button', { name: 'Cancel generation' }).click();
+  await expect(page.getByRole('heading', { name: 'Generation cancelled' })).toBeVisible();
+  await expect(page.locator('#generation-view .step-state')).toHaveText(['Complete', 'Cancelled', 'Pending']);
+  await expect(page.locator('#brief-content')).toBeVisible();
+  await outline.abort();
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Resume generation' }).click();
+  const article = await routes.generate.promise;
+  await expect(stageStates).toHaveText(['Complete', 'Complete', 'In progress']);
+  expect(await progress.locator('#writing-stage .step-track').evaluate((track) =>
+    getComputedStyle(track, '::after').animationName)).toBe('none');
+  await article.continue();
+  await expect(progress).toBeHidden();
+  await expect(page.getByRole('tab', { name: 'Final Blog' })).toBeFocused();
+  await expect(page.locator('#article-preview h1')).toHaveText('Track project progress');
+  expect(requests.map(({ path }) => path)).toEqual(['/api/research', '/api/outline', '/api/outline', '/api/generate']);
+});
+
+test('a client deadline offers a retry and keeps the brief inputs', async ({ page }) => {
+  await openWorkspace(page);
+  await page.evaluate(() => {
+    const timeout = AbortSignal.timeout.bind(AbortSignal);
+    AbortSignal.timeout = (milliseconds) => {
+      AbortSignal.timeout = timeout;
+      return timeout(milliseconds === 100000 ? 50 : milliseconds);
+    };
+  });
+  const held = Promise.withResolvers();
+  await page.route('**/api/research', (route) => { held.resolve(route); }, { times: 1 });
+  await fillBrief(page, 'Keep brief after timeout');
+  await page.getByRole('button', { name: 'Generate Research Brief' }).click();
+  await expect(page.locator('#generation-status')).toContainText('The request timed out.');
+  await expect(page.getByLabel('Blog topic')).toHaveValue('Keep brief after timeout');
+  await (await held.promise).abort();
+  await page.getByRole('button', { name: 'Retry research brief' }).click();
+  await expect(page.locator('#brief-content')).toBeVisible();
 });
 
 test('review edits reach downstream stages and Generate Blog reuses them', async ({ page }) => {
@@ -115,7 +181,8 @@ test('rate limit and service retries stay within a single browser request', asyn
   const outline = page.getByRole('button', { name: 'Approve Brief & Generate Outline' });
   await outline.click();
   await expect(page.locator('#generation-status')).toContainText(/rate limit reached.*Retry 1 of 3/);
-  await expect(outline).toBeDisabled();
+  await expect(page.locator('#approve-brief')).toBeDisabled();
+  await expect(outline).toBeHidden();
   await expect(page.locator('#generation-status')).toContainText(/temporarily unavailable.*Retry 2 of 3/);
   await expect(page.locator('#outline-content')).toBeVisible({ timeout: 10000 });
   expect(requests.map(({ path }) => path)).toEqual(['/api/research', '/api/outline']);
