@@ -341,7 +341,7 @@ function downloadArticle(blob, extension) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${Array.from(name).slice(0, 48).join('') || 'draftforge-blog'}.${extension}`;
+  link.download = `${Array.from(name).slice(0, 48).join('') || 'channelizeai-blog'}.${extension}`;
   document.body.append(link);
   link.click();
   link.remove();
@@ -396,7 +396,7 @@ get('print-article-button').addEventListener('click', () => {
   const printable = get('print-article');
   const previousTitle = document.title;
   editor.renderDocument(printable);
-  document.title = activeDraft ? projectLibrary.titleOf(activeDraft) : topic.value.trim() || 'DraftForge Article';
+  document.title = activeDraft ? projectLibrary.titleOf(activeDraft) : topic.value.trim() || 'ChannelizeAI Article';
   document.body.classList.add('printing-article');
 
   const cleanup = () => {
@@ -843,7 +843,7 @@ async function runWorkflow(stages, button) {
     if (controller.signal.aborted) return;
     let message = error.message;
     if (error.name === 'TimeoutError') message = 'The request timed out. Try again.';
-    if (error instanceof TypeError) message = 'Could not complete the request. Check that DraftForge is running and try again.';
+    if (error instanceof TypeError) message = 'Could not complete the request. Check that ChannelizeAI is running and try again.';
     feedback(generationStatus, `${current.name} failed. ${message}`, true);
     get('retry-generation-label').textContent = `Retry ${current.name.toLowerCase()}`;
     retryButton.hidden = false;

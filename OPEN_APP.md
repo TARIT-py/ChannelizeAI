@@ -1,4 +1,4 @@
-# Open DraftForge AI
+# Open ChannelizeAI
 
 1. From this project folder, run `npm ci` if dependencies are missing.
 2. Run `npm run dev` and keep the terminal running.

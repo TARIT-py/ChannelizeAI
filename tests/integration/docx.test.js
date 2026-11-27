@@ -8,7 +8,7 @@ import test from 'node:test';
 import { exportDocx } from '../../server/export.js';
 
 test('DOCX is a real Word package containing heading, marks, lists, quotation and external link', async (t) => {
-  const directory = await mkdtemp(join(tmpdir(), 'draftforge-docx-'));
+  const directory = await mkdtemp(join(tmpdir(), 'channelizeai-docx-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const path = join(directory, 'test.docx');
   const markdown = '# Article\n\nA **strong** and *emphasized* start.\n\n- Bullet\n\n3. Numbered\n\n> A quotation.\n\n[Source](https://example.org/source)\n\n```text\nfirst café\n\nsecond €\n```';

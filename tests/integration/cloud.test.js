@@ -19,7 +19,7 @@ const productionUrl = 'https://' + refs.SUPABASE_PRODUCTION_PROJECT_REF + '.supa
 const railwayEnv = {
   ...refs,
   RAILWAY_ENVIRONMENT_ID: 'fixture',
-  RAILWAY_PUBLIC_DOMAIN: 'draftforge.up.railway.app',
+  RAILWAY_PUBLIC_DOMAIN: 'channelizeai.up.railway.app',
   SUPABASE_PRODUCTION_URL: productionUrl,
   SUPABASE_PRODUCTION_PUBLISHABLE_KEY: 'sb_publishable_fixture',
   SESSION_SECRET: 'ab'.repeat(32),
@@ -30,7 +30,7 @@ test('production cloud settings require HTTPS and reject privileged keys without
   const env = {
     ...refs,
     NODE_ENV: 'production',
-    APP_ORIGIN: 'https://draftforge.example.test',
+    APP_ORIGIN: 'https://channelizeai.example.test',
     SUPABASE_PRODUCTION_URL: productionUrl,
     SUPABASE_PRODUCTION_PUBLISHABLE_KEY: 'sb_publishable_test',
     SESSION_SECRET: 'ab'.repeat(32),
@@ -53,15 +53,15 @@ test('Railway configuration validates each origin and falls back only for an abs
   const env = {
     ...refs,
     RAILWAY_ENVIRONMENT_ID: 'fixture',
-    RAILWAY_PUBLIC_DOMAIN: 'draftforge.up.railway.app',
+    RAILWAY_PUBLIC_DOMAIN: 'channelizeai.up.railway.app',
     SUPABASE_PRODUCTION_URL: '  ' + productionUrl + '///  ',
     SUPABASE_PRODUCTION_PUBLISHABLE_KEY: 'sb_publishable_fixture',
     SESSION_SECRET: 'ab'.repeat(32),
   };
   const fallback = createCloud(env);
-  const canonical = createCloud({ ...env, APP_ORIGIN: '  https://draftforge.up.railway.app///  ' });
+  const canonical = createCloud({ ...env, APP_ORIGIN: '  https://channelizeai.up.railway.app///  ' });
   for (const cloud of [fallback, canonical]) {
-    const request = { method: 'POST', get: () => 'https://draftforge.up.railway.app' };
+    const request = { method: 'POST', get: () => 'https://channelizeai.up.railway.app' };
     assert.equal(cloud.sameOrigin(request, null, () => 'accepted'), 'accepted');
   }
 
@@ -70,11 +70,11 @@ test('Railway configuration validates each origin and falls back only for an abs
     [{ APP_ORIGIN: 'https://other.up.railway.app' }, /APP_ORIGIN must match RAILWAY_PUBLIC_DOMAIN/],
     [{ APP_ORIGIN: 'not-a-url' }, /APP_ORIGIN must be a valid URL/],
     [{ APP_ORIGIN: 'http://localhost:3000' }, /APP_ORIGIN must use HTTPS/],
-    [{ APP_ORIGIN: 'https://draftforge.up.railway.app/account' }, /APP_ORIGIN must be an HTTP/],
-    [{ APP_ORIGIN: 'https://draftforge.up.railway.app/?' }, /APP_ORIGIN must be an HTTP/],
-    [{ APP_ORIGIN: 'https://user:password@draftforge.up.railway.app' }, /APP_ORIGIN must be an HTTP/],
-    [{ RAILWAY_PUBLIC_DOMAIN: 'draftforge.up.railway.app/path' }, /RAILWAY_PUBLIC_DOMAIN must be a hostname/],
-    [{ RAILWAY_PUBLIC_DOMAIN: '-draftforge.up.railway.app' }, /RAILWAY_PUBLIC_DOMAIN must be a hostname/],
+    [{ APP_ORIGIN: 'https://channelizeai.up.railway.app/account' }, /APP_ORIGIN must be an HTTP/],
+    [{ APP_ORIGIN: 'https://channelizeai.up.railway.app/?' }, /APP_ORIGIN must be an HTTP/],
+    [{ APP_ORIGIN: 'https://user:password@channelizeai.up.railway.app' }, /APP_ORIGIN must be an HTTP/],
+    [{ RAILWAY_PUBLIC_DOMAIN: 'channelizeai.up.railway.app/path' }, /RAILWAY_PUBLIC_DOMAIN must be a hostname/],
+    [{ RAILWAY_PUBLIC_DOMAIN: '-channelizeai.up.railway.app' }, /RAILWAY_PUBLIC_DOMAIN must be a hostname/],
     [{ RAILWAY_PUBLIC_DOMAIN: '127.0.0.1' }, /RAILWAY_PUBLIC_DOMAIN must be a hostname/],
     [{ SUPABASE_PRODUCTION_URL: undefined }, /SUPABASE_PRODUCTION_URL is required/],
     [{ SUPABASE_PRODUCTION_URL: 'https://supabase.com/dashboard/project/fixture' }, /SUPABASE_PRODUCTION_URL must be the Project URL/],
@@ -172,7 +172,7 @@ test('Railway starts on the assigned port and serves public liveness', { timeout
       once(child.stdout, 'data', { signal: AbortSignal.timeout(5000) }),
       exit.then(([code]) => assert.fail('Server exited with code ' + code + ': ' + stderr)),
     ]);
-    assert.match(output.toString(), new RegExp('DraftForge AI listening on 0[.]0[.]0[.]0:' + port));
+    assert.match(output.toString(), new RegExp('ChannelizeAI listening on 0[.]0[.]0[.]0:' + port));
     const url = 'http://127.0.0.1:' + port;
     const response = await fetch(url + '/api/health', { signal: AbortSignal.timeout(3000) });
     assert.equal(response.status, 200);

@@ -1,6 +1,6 @@
-# Deploy DraftForge AI
+# Deploy ChannelizeAI
 
-DraftForge runs as one Node.js and Express web service on Railway or Render. Express serves the browser dashboard, account pages, exports and same-origin APIs. Supabase Auth manages accounts. Supabase Postgres stores projects, version history and per-account AI usage. Express calls Gemini with a server-only key.
+ChannelizeAI runs as one Node.js and Express web service on Railway or Render. Express serves the browser dashboard, account pages, exports and same-origin APIs. Supabase Auth manages accounts. Supabase Postgres stores projects, version history and per-account AI usage. Express calls Gemini with a server-only key.
 
 ## 1. Prepare GitHub
 
@@ -59,7 +59,7 @@ In **Networking**, attach `draftforgeai-production.up.railway.app` to this servi
 
 After the reviewed commit deploys:
 
-1. Check that the build produced `public/vendor/editor.js`. In runtime logs, look for `DraftForge AI listening on 0.0.0.0:<port>`.
+1. Check that the build produced `public/vendor/editor.js`. In runtime logs, look for `ChannelizeAI listening on 0.0.0.0:<port>`.
 2. Request `curl -i https://draftforgeai-production.up.railway.app/api/health`. Expect HTTP 200 and `{"status":"ok","environment":"production"}` without credentials. A Railway fallback 404 warrants checking the domain attachment and deployment state. A 502 warrants checking startup logs, the listen address, and target port.
 3. Check `/api/ready` for HTTP 200 and `{"status":"ready","supabase":"available"}`. A 503 means the Supabase Auth settings endpoint could not be reached with the selected key. This check does not authenticate a user, examine database policies, or call Gemini. Keep Railway on `/api/health` so a temporary provider outage does not block activation.
 4. Request `curl -i https://draftforgeai-production.up.railway.app/api/projects` without cookies and expect HTTP 401. Open the home page and confirm it redirects to `/account`.
@@ -81,7 +81,7 @@ Use **Service → Deployments → Rollback** only for a previously verified revi
 
 ## Render alternative hosting
 
-1. Sign in to Render and authorize its GitHub integration for the DraftForge repository. In the Render dashboard, create a **Blueprint**, connect the repository and select `main`.
+1. Sign in to Render and authorize its GitHub integration for the repository that hosts ChannelizeAI. In the Render dashboard, create a **Blueprint**, connect the repository and select `main`.
 2. Set **Blueprint Path** to `render-production.yaml`. Confirm the service is a paid Starter Node web service and review the cost before provisioning. The root `render.yaml` defines the separate allowlisted staging service. [Render Blueprint setup](https://render.com/docs/infrastructure-as-code)
 3. Enter the runtime values below. Use the Render HTTPS hostname that will belong to the service, or a custom hostname you control. For a custom hostname, add it under the web service's **Custom Domains**, publish Render's DNS records and wait for TLS to finish. Send users to the hostname configured in `APP_ORIGIN`. If it changes, update Render and Supabase together. [Render custom domains](https://render.com/docs/custom-domains)
 4. Deploy the Blueprint and check the initial build and runtime logs. If the service is assigned a different hostname than expected, correct the Render environment and Supabase Auth settings and redeploy before testing.

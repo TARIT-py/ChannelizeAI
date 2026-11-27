@@ -54,7 +54,7 @@ function providerError({ status, code, message, reason }, timedOut) {
     return new GatewayError(503, 'GEMINI_UNAVAILABLE', 'Gemini returned a service error. Try again shortly.');
   }
   if (status === null) {
-    return new GatewayError(502, 'GEMINI_CONNECTION', 'DraftForge could not reach Gemini. Check the server’s internet connection and try again.');
+    return new GatewayError(502, 'GEMINI_CONNECTION', 'ChannelizeAI could not reach Gemini. Check the server’s internet connection and try again.');
   }
   return new GatewayError(502, 'GEMINI_ERROR', 'Gemini could not complete this request. Check the server logs if it continues.');
 }
@@ -115,7 +115,7 @@ export function createGenerator(apiKey, model) {
   return async (stage, body, options = {}) => {
     const input = validateInput(stage, body);
     if (!client) {
-      throw new GatewayError(503, 'GEMINI_NOT_CONFIGURED', 'Configure a server-side Gemini API key and restart DraftForge.');
+      throw new GatewayError(503, 'GEMINI_NOT_CONFIGURED', 'Configure a server-side Gemini API key and restart ChannelizeAI.');
     }
 
     const { key, schema } = stages[stage];

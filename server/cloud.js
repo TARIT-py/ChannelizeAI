@@ -220,7 +220,7 @@ export function createCloud(env) {
 
   function sameOrigin(request, _response, next) {
     if (['GET', 'HEAD', 'OPTIONS'].includes(request.method) || request.get('origin') === origin.origin) return next();
-    throw new GatewayError(403, 'ORIGIN_DENIED', 'This request must come from the DraftForge site.');
+    throw new GatewayError(403, 'ORIGIN_DENIED', 'This request must come from the ChannelizeAI site.');
   }
 
   const attempts = new Map();

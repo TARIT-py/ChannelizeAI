@@ -1,6 +1,6 @@
-# DraftForge AI
+# ChannelizeAI
 
-**Research. Structure. Write.** DraftForgeAI is a research-first writing workspace. Bring a topic, your research material, and an intended audience. Organise findings and arguments into a brief, shape the article outline, then write and refine the draft.
+**Research. Structure. Write.** ChannelizeAI is a research-first writing workspace. Bring a topic, your research material, and an intended audience. Organise findings and arguments into a brief, shape the article outline, then write and refine the draft.
 
 ## Features and architecture
 
