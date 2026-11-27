@@ -4,7 +4,7 @@ import { validateProjectDocument } from '../server/projects.js';
 
 const [file, ...extra] = process.argv.slice(2);
 if (!file || extra.length) {
-  console.error('Usage: npm run drafts:check -- /path/to/draftforge-projects.json');
+  console.error('Usage: npm run drafts:check -- /path/to/channelizeai-projects.json');
   process.exit(1);
 }
 try {

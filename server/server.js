@@ -225,11 +225,11 @@ const server = app.listen(port, host);
 
 server.on('listening', () => {
   const { address, port: boundPort } = server.address();
-  console.log(`DraftForge AI listening on ${address}:${boundPort}`);
+  console.log(`ChannelizeAI listening on ${address}:${boundPort}`);
 });
 
 server.on('error', (error) => {
-  console.error(`Could not start DraftForge AI on port ${port}: ${error.message}`);
+  console.error(`Could not start ChannelizeAI on port ${port}: ${error.message}`);
   process.exitCode = 1;
 });
 

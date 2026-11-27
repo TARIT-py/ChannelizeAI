@@ -11,7 +11,7 @@ const script = 'scripts/check-draft-backup.js';
 const project = { id: 'legacy-draft', topic: 'Private draft title', markdown: '# Saved article' };
 
 test('draft preflight accepts legacy and current backups and does not write or echo content', async (t) => {
-  const folder = await mkdtemp(join(tmpdir(), 'draftforge-backup-'));
+  const folder = await mkdtemp(join(tmpdir(), 'channelizeai-backup-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
   const path = join(folder, 'drafts.json');
   for (const value of [[project], { format: 'draftforge-backup-v1', projects: [project] }]) {

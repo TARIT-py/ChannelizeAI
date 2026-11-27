@@ -1,10 +1,10 @@
-# DraftForge AI
+# ChannelizeAI
 
-**Research. Structure. Write.** DraftForgeAI is a research-first writing workspace. Bring a topic, your research material, and an intended audience. Organise findings and arguments into a brief, shape the article outline, then write and refine the draft.
+**Research. Structure. Write.** ChannelizeAI is a research-first writing workspace. Bring a topic, your research material, and an intended audience. Organise findings and arguments into a brief, shape the article outline, then write and refine the draft.
 
 ## Final application link
 
-**[Final application link — Open DraftForgeAI](https://draftforgeai-production.up.railway.app)**
+**[Final application link — Open ChannelizeAI](https://draftforgeai-production.up.railway.app)**
 
 This is the live cloud-hosted application. Open the link in a browser to use the website directly. You do not need to clone this repository, install dependencies, configure environment variables, or run the application locally.
 

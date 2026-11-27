@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const directory = await mkdtemp(join(tmpdir(), 'draftforge-test-'));
+const directory = await mkdtemp(join(tmpdir(), 'channelizeai-test-'));
 
 try {
   await Promise.all([

@@ -45,13 +45,13 @@ test('rich editing keeps Preview, Markdown, clipboard and file export in sync', 
     page.waitForEvent('download'),
     page.getByRole('button', { name: 'Download Markdown' }).click(),
   ]);
-  expect(download.suggestedFilename()).toBe('draftforge-blog.md');
+  expect(download.suggestedFilename()).toBe('channelizeai-blog.md');
   expect(await readFile(await download.path(), 'utf8')).toBe(latest);
 
   const docxDownload = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download DOCX' }).click();
   const docx = await docxDownload;
-  expect(docx.suggestedFilename()).toBe('draftforge-blog.docx');
+  expect(docx.suggestedFilename()).toBe('channelizeai-blog.docx');
   expect((await readFile(await docx.path())).subarray(0, 2).toString()).toBe('PK');
 
   if (browserName !== 'chromium') return;

@@ -323,7 +323,7 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
   get('backup-projects').addEventListener('click', async () => {
     try {
       const projects = cloudMode ? (await cloudRequest('')).projects : store();
-      downloadBackup(projects, 'draftforge-projects.json');
+      downloadBackup(projects, 'channelizeai-projects.json');
       report('Project backup downloaded.');
     } catch {
       report('Could not download the project backup.', true);
@@ -331,7 +331,7 @@ export function createProjectLibrary({ canOpen, onOpen, onRefresh, activeId }) {
   });
   get('backup-local-projects').addEventListener('click', () => {
     try {
-      downloadBackup(store(), 'draftforge-browser-drafts.json');
+      downloadBackup(store(), 'channelizeai-browser-drafts.json');
       report('Browser drafts backed up.');
     } catch {
       report('Could not read browser drafts.', true);

@@ -1,4 +1,4 @@
-# DraftForge AI cloud staging
+# ChannelizeAI cloud staging
 
 ## Implementation checklist
 
@@ -7,7 +7,7 @@
 - [x] Add owner-scoped projects, append-only history, and per-account Gemini usage reservations.
 - [x] Add browser-draft backup and import and native DOCX export.
 - [x] Prepare the restricted Render Blueprint and CI integration suite.
-- [x] Verify all three migrations are applied to the dedicated DraftForge AI staging project.
+- [x] Verify all three migrations are applied to the dedicated Supabase staging project.
 - [ ] Deploy restricted staging and verify registration, recovery, and acceptance with real accounts.
 - [ ] Review staging evidence before approving any public exposure.
 
@@ -21,7 +21,7 @@ Supabase Auth owns user identities. [The migration](../supabase/migrations/20261
 
 - **Local workspace:** Use Node 22 or newer, run `npm ci` and `npm run dev`, and open [the local workspace](http://127.0.0.1:3000). Browser drafts, editing, backup, and exports work without Supabase. Gemini generation needs a Gemini key.
 - **Offline integration tests:** Run `npm run test:integration` to exercise auth against a loopback fixture, apply the migrations in embedded PostgreSQL, and test exports and draft preflight. No account, Docker, or secrets are required.
-- **Full local Supabase:** Install Docker and a current Supabase CLI, then run `supabase start` at the project root. The CLI applies the migrations. Use the API URL and publishable key emitted by that **local** stack, set `DRAFTFORGE_MODE=cloud`, set `APP_ORIGIN=http://127.0.0.1:3000`, and generate a private `SESSION_SECRET`. Start DraftForge and open the exact configured origin. Read confirmation and recovery mail in the local Mailpit URL shown by `supabase status`. Hosted credentials and SMTP are unnecessary for this option.
+- **Full local Supabase:** Install Docker and a current Supabase CLI, then run `supabase start` at the project root. The CLI applies the migrations. Use the API URL and publishable key emitted by that **local** stack, set `DRAFTFORGE_MODE=cloud`, set `APP_ORIGIN=http://127.0.0.1:3000`, and generate a private `SESSION_SECRET`. Start ChannelizeAI and open the exact configured origin. Read confirmation and recovery mail in the local Mailpit URL shown by `supabase status`. Hosted credentials and SMTP are unnecessary for this option.
 
 ### Migration commands
 
@@ -50,7 +50,7 @@ Use Supabase CLI login or a private `SUPABASE_ACCESS_TOKEN`. Supply the database
 | --- | --- |
 | Render environment | `APP_ORIGIN` is the exact HTTPS origin with no path. |
 | Supabase project API settings to Render | `SUPABASE_STAGING_URL` and `SUPABASE_STAGING_PUBLISHABLE_KEY` from the same staging project. Use the publishable key. |
-| Render secret | `SESSION_SECRET`, a fresh value from `openssl rand -hex 32`. Rotating it invalidates existing DraftForge cookies. |
+| Render secret | `SESSION_SECRET`, a fresh value from `openssl rand -hex 32`. Rotating it invalidates existing session cookies. |
 | Render secret | `GEMINI_API_KEY`, a dedicated staging key. `GEMINI_MODEL` is optional. |
 | Render staging allowlist | `STAGING_ALLOWED_EMAILS`, a comma-separated list of approved verified accounts. |
 | Supabase Auth URL settings | Site URL equal to `APP_ORIGIN` and exact allowed callback `APP_ORIGIN/auth/callback`. Use the confirmation URL in signup and recovery email templates so Supabase returns a PKCE code. |
@@ -62,7 +62,7 @@ The Blueprint sets the operating mode, staging flag and Node version. Render sup
 
 ## Browser draft migration
 
-At the original browser origin, open **My Drafts → Back Up Projects** and retain the downloaded JSON. Run `npm run drafts:check -- /path/to/draftforge-projects.json` for a read-only preflight that checks format, project fields, duplicates and upload size. In the signed-in cloud workspace, select **My Drafts → Import Draft Backup**. Review the confirmation and the counts for added, existing, and failed entries. Re-importing the same legacy IDs does not overwrite cloud changes. The browser records and the backup remain available. **Back Up Projects** exports the current saved projects, and **Back Up Browser Drafts** exports the local records on the current origin. Database backups cover server-side version history.
+At the original browser origin, open **My Drafts → Back Up Projects** and retain the downloaded JSON. Run `npm run drafts:check -- /path/to/channelizeai-projects.json` for a read-only preflight that checks format, project fields, duplicates and upload size. In the signed-in cloud workspace, select **My Drafts → Import Draft Backup**. Review the confirmation and the counts for added, existing, and failed entries. Re-importing the same legacy IDs does not overwrite cloud changes. The browser records and the backup remain available. **Back Up Projects** exports the current saved projects, and **Back Up Browser Drafts** exports the local records on the current origin. Database backups cover server-side version history.
 
 ## Verification commands
 
