@@ -4,7 +4,7 @@
 
 ## Final application link
 
-**[Final application link — Open DraftForgeAI](https://draftforgeai-production.up.railway.app)**
+**[Final application link — Open ChannelizeAI](https://draftforgeai-production.up.railway.app)**
 
 This is the live cloud-hosted application. Open the link in a browser to use the website directly. You do not need to clone this repository, install dependencies, configure environment variables, or run the application locally.
 
