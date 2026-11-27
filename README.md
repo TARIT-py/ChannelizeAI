@@ -2,6 +2,14 @@
 
 **Research. Structure. Write.** ChannelizeAI is a research-first writing workspace. Bring a topic, your research material, and an intended audience. Organise findings and arguments into a brief, shape the article outline, then write and refine the draft.
 
+## Final application link
+
+**[Final application link — Open DraftForgeAI](https://draftforgeai-production.up.railway.app)**
+
+This is the live cloud-hosted application. Open the link in a browser to use the website directly. You do not need to clone this repository, install dependencies, configure environment variables, or run the application locally.
+
+The source code in this repository is for developers who want to inspect or contribute to the project. The hosted website is accessed through the application link above.
+
 ## Features and architecture
 
 - Generate a research brief, approve an outline, and write the full article in sequence. Edit the brief and outline in their review panels before proceeding. **Generate Blog** runs the remaining stages using any brief and outline already in the workspace. Paragraph revision offers improve, simplify, expand, shorten, and change tone.
