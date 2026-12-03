@@ -12,7 +12,8 @@ globalThis.fetch = async (resource, options) => {
   const request = JSON.parse(options?.body ?? await resource.text());
   const input = JSON.parse(request.contents[0].parts[0].text);
   const schema = request.generationConfig.responseJsonSchema.properties;
-  const stage = schema.overview ? 'research' : schema.sections ? 'outline' : schema.markdown ? 'article' : 'revision';
+  const stage = schema.overview ? (input.draftBrief ? 'verifyResearch' : 'research')
+    : schema.sections ? 'outline' : schema.issues ? 'review' : schema.markdown ? (input.issues ? 'polish' : 'article') : 'revision';
   const key = JSON.stringify([input.topic, stage]);
   const attempt = (attempts.get(key) ?? 0) + 1;
   attempts.set(key, attempt);
@@ -36,22 +37,26 @@ globalThis.fetch = async (resource, options) => {
       code: status, status: status === 429 ? 'RESOURCE_EXHAUSTED' : 'UNAVAILABLE', message: 'Fixture outage',
     } }, { status });
   }
-  if (stage === 'article' && input.topic.startsWith('Retry article') && attempt === 1) {
+  if (stage === 'review' && input.topic.startsWith('Retry final review') && attempt === 1) {
     return Response.json({ error: { code: 403, status: 'PERMISSION_DENIED', message: 'Fixture rejection' } }, { status: 403 });
   }
 
-  if (stage === 'article' && input.topic === 'Reviewed research') {
+  if (stage === 'article' && input.topic === 'One-click generation') {
     assert.equal(input.tone, 'Academic');
     assert.equal(input.wordCount, 800);
-    assert.deepEqual(input.researchBrief.arguments, ['Reviewed argument']);
-    assert.deepEqual(input.outline.sections[0].keyPoints, ['Reviewed point']);
+    assert.deepEqual(input.researchBrief.arguments, ['Compare approaches']);
+    assert.deepEqual(input.researchBrief.supportingInformation, ['Checked against the workshop notes.']);
+    assert.deepEqual(input.outline.sections[0].keyPoints, ['Set the context']);
     const instruction = request.systemInstruction.parts.map((part) => part.text).join(' ');
     assert.match(instruction, /selected tone and audience/);
     assert.match(instruction, /requested number of words/);
   }
 
   let output;
-  if (stage === 'research') {
+  if (stage === 'verifyResearch') {
+    assert.match(input.draftBrief.overview, /^Research overview/);
+    output = { ...input.draftBrief, supportingInformation: ['Checked against the workshop notes.'] };
+  } else if (stage === 'research') {
     output = {
       overview: 'Research overview for ' + input.topic,
       suppliedFindings: input.researchMaterial ? [input.researchMaterial] : [],
@@ -69,11 +74,29 @@ globalThis.fetch = async (resource, options) => {
       ],
       conclusion: 'Summarize the takeaways.',
     };
-  } else if (stage === 'article') {
+  } else if (stage === 'article' || stage === 'polish') {
     assert.match(input.researchBrief.overview, /^Research overview/);
     assert.match(input.outline.title, /^Outline for/);
-    output = { markdown: '# ' + input.topic +
-      '\n\nA **clear** article gives readers useful guidance.\n\n## Background\n\n- First example\n- Second example\n\n> Specific feedback helps.\n\n## Conclusion\n\nRead the [guide](https://example.com/guide).' };
+    if (stage === 'polish') {
+      assert.deepEqual(input.issues, input.topic === 'Correct the word count' ? [] : ['Remove the unsupported statistic.']);
+    }
+    const lead = stage === 'polish' ? 'Use examples from the workshop.' : 'A clear article gives readers useful guidance.';
+    const needsRevision = stage === 'article' && input.topic === 'One-click generation';
+    const repeats = stage === 'article' && input.topic === 'Correct the word count' ? 1 : input.wordCount / 8;
+    output = { markdown: '# ' + input.topic + '\n\n' + (needsRevision ? 'Attendance increased by 90%. ' : '') + lead +
+      '\n\n## Background\n\n' + 'Specific examples help readers compare approaches in practice. '.repeat(repeats) +
+      '\n\n## Conclusion\n\nReflect on the practical examples.' };
+  } else if (stage === 'review') {
+    assert.ok(input.measuredWords > 0);
+    assert.ok(input.markdown.startsWith('# '));
+    if (input.topic === 'One-click generation') {
+      assert.equal(input.researchMaterial, 'Workshop notes on student feedback.');
+      assert.equal(input.audience, 'Undergraduate students');
+      assert.equal(input.wordCount, 800);
+      assert.equal(input.tone, 'Academic');
+    }
+    output = { issues: input.markdown.includes('90%') || input.topic === 'Review cannot pass'
+      ? ['Remove the unsupported statistic.'] : [] };
   } else {
     assert.ok(input.text);
     output = { text: 'A focused paragraph improves clarity.' };

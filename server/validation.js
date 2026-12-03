@@ -1,4 +1,4 @@
-import { outlineSchema, researchSchema } from './prompts.js';
+import { articleSchema, outlineSchema, researchSchema } from './prompts.js';
 
 export class GatewayError extends Error {
   constructor(status, code, message) {
@@ -78,5 +78,8 @@ export function validateInput(stage, body) {
   if (!validOutline(body.outline)) invalid('Provide a valid approved outline.');
   if (!tones.includes(body.tone)) invalid('Select a supported writing tone.');
   if (!wordCounts.includes(body.wordCount)) invalid('Select a supported numeric word count.');
-  return { ...input, researchBrief: body.researchBrief, outline: body.outline, tone: body.tone, wordCount: body.wordCount };
+  const articleInput = { ...input, researchBrief: body.researchBrief, outline: body.outline, tone: body.tone, wordCount: body.wordCount };
+  if (stage !== 'review') return articleInput;
+  if (!validOutput({ markdown: body.markdown }, articleSchema, 'generate')) invalid('Provide a valid draft article.');
+  return { ...articleInput, researchMaterial: readText(body, 'researchMaterial', 32000), markdown: body.markdown };
 }

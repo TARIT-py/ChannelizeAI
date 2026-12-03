@@ -23,7 +23,7 @@ export function generationRequests(page) {
   const requests = [];
   page.on('request', (request) => {
     const path = new URL(request.url()).pathname;
-    if (request.method() === 'POST' && ['/api/research', '/api/outline', '/api/generate', '/api/revise'].includes(path)) {
+    if (request.method() === 'POST' && ['/api/research', '/api/outline', '/api/generate', '/api/review', '/api/revise'].includes(path)) {
       requests.push({ path, body: request.postDataJSON() });
     }
   });

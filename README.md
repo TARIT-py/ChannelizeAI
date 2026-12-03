@@ -12,7 +12,7 @@ The source code in this repository is for developers who want to inspect or cont
 
 ## Features and architecture
 
-- Generate a research brief, approve an outline, and write the full article in sequence. Edit the brief and outline in their review panels before proceeding. **Generate Blog** runs the remaining stages using any brief and outline already in the workspace. Paragraph revision offers improve, simplify, expand, shorten, and change tone.
+- **Generate Blog** runs research, a research check, outlining, drafting, and final editorial review in sequence. Gemini can revise the article and check it again before the final blog opens. The research brief and outline remain available as tabs. Paragraph revision offers improve, simplify, expand, shorten, and change tone.
 - Work in Preview, rich-text, or Markdown mode. Copy Markdown, download Markdown or DOCX, or open the browser print dialog to save a PDF.
 - Manage independent drafts through **My Drafts**. **New Draft** creates a blank workspace and assigns a UUID when first saved. **Save Draft** updates the open record. **Save As New Draft** copies the current work to a separate record. The library also supports search, sorting, rename, duplicate, delete, and backups.
 - The frontend uses HTML, CSS, and JavaScript modules in `public/`. ProseMirror is bundled with esbuild and loaded when the article editor opens. Express in `server/` serves the frontend and the same-origin JSON APIs. Its Gemini SDK integration runs server-side and validates both request inputs and structured model responses.
@@ -28,19 +28,20 @@ The source code in this repository is for developers who want to inspect or cont
 
 Check server availability with `curl -i http://127.0.0.1:3000/api/health`. Expect HTTP 200 and `{"status":"ok","environment":"development"}`.
 
-Enter a topic and optional research notes. For individual approvals, start with **Generate Research Brief**. Review the supplied research summary and AI suggestions, select **Approve Brief & Generate Outline**, then select **Approve Outline & Generate Blog**. Open **Final Blog** to edit, save, or export the article. Choose **System default**, **Light**, or **Dark** under **Settings → Appearance**.
+Enter a topic, target audience, writing tone, and word count. Add research notes or excerpts if you have them, then select **Generate Blog**. The finished article opens in **Final Blog**, where you can edit, save, or export it. If a stage fails or you cancel it, you can resume from that stage.
 
 | Endpoint | JSON request | Successful response |
 | --- | --- | --- |
 | POST `/api/research` | `topic`, optional `audience` and `researchMaterial` | `{ "researchBrief": { ... } }` |
-| POST `/api/outline` | `topic`, optional `audience`, approved `researchBrief` | `{ "outline": { ... } }` |
-| POST `/api/generate` | `topic`, optional `audience`, approved `researchBrief`, approved `outline`, `tone`, numeric `wordCount` | `{ "article": { "markdown": "..." } }` |
+| POST `/api/outline` | `topic`, optional `audience`, `researchBrief` | `{ "outline": { ... } }` |
+| POST `/api/generate` | `topic`, optional `audience`, `researchBrief`, `outline`, `tone`, numeric `wordCount` | Draft `{ "article": { "markdown": "..." } }` |
+| POST `/api/review` | Same fields as `/api/generate`, the draft `markdown`, and optional `researchMaterial` | Reviewed `{ "article": { "markdown": "..." } }` |
 
-For a direct API smoke test, send `{"topic":"Urban gardening","audience":"First-time gardeners"}` to `/api/research` with `Content-Type: application/json`. Pass its `researchBrief` to `/api/outline` with the same topic and audience. Then pass both objects to `/api/generate` with a supported tone (such as `Professional`) and word count (such as `500`).
+For a direct API smoke test, send `{"topic":"Urban gardening","audience":"First-time gardeners"}` to `/api/research` with `Content-Type: application/json`. Pass its `researchBrief` to `/api/outline` with the same topic and audience. Pass both objects to `/api/generate` with a supported tone (such as `Professional`) and word count (such as `500`). Then send the draft Markdown, the same inputs, and any original research material to `/api/review`.
 
 Invalid payloads return HTTP 400. Requests above 256 KB return HTTP 413. A missing or rejected key returns HTTP 503, and quota or rate-limit failures return HTTP 429.
 
-Research suggestions are unverified. Gemini does not fetch links or independently check supplied material, and the requested word count is a target.
+The editorial review checks claims against supplied material, treats bare links as research leads, and requires the final word count to be within 10% of the target. Gemini’s review uses the provided text and its own editorial judgment.
 
 ## Automated regression tests
 
@@ -56,7 +57,7 @@ For the cross-browser suite, install Chromium and Firefox and run `npm run test:
 
 The **Quality checks** workflow runs regression tests and production-only editor builds. Failed browser runs can be inspected through the Playwright report and trace artifacts. The workflow does not deploy the app.
 
-To run the **live** smoke suite, first start the normal app with a valid local Gemini key. Then run `DRAFTFORGE_RUN_LIVE=1 npm run test:live`. The default server is `http://127.0.0.1:3000`. Override it with `DRAFTFORGE_LIVE_URL` for a different loopback port. The suite makes real research, outline, article, and paragraph revision requests and can consume API quota. Paragraph revision runs independently of the generation pipeline.
+To run the **live** smoke suite, first start the normal app with a valid local Gemini key. Then run `DRAFTFORGE_RUN_LIVE=1 npm run test:live`. The default server is `http://127.0.0.1:3000`. Override it with `DRAFTFORGE_LIVE_URL` for a different loopback port. The suite runs the complete generation workflow and a standalone paragraph revision using real Gemini requests, which can consume API quota.
 
 ### Development dependency security
 

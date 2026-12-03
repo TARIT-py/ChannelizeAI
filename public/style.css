@@ -191,7 +191,7 @@ textarea { display: block; resize: vertical; }
 .secondary { background: var(--paper); border-color: var(--control-border); color: var(--ink); }
 .secondary:hover:not(:disabled) { background: var(--subtle); }
 .brief-actions { display: flex; flex-wrap: wrap; gap: .6rem; }
-.brief-actions .button, .stage-action {
+.brief-actions .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -206,7 +206,7 @@ textarea { display: block; resize: vertical; }
 .output-card .card-header { padding: var(--card-padding); }
 .workflow {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: .35rem;
   margin: 1.1rem 0 0;
   padding: 0;
@@ -360,7 +360,6 @@ dialog > p { color: var(--muted); line-height: 1.5; }
 .original-material p { margin-bottom: 0; white-space: pre-wrap; }
 .outline-subsection { margin: .8rem 0 0 .15rem; padding-left: .85rem; border-left: 2px solid var(--accent-border); }
 .outline-subsection ul { margin-bottom: 0; }
-.output-panel > .stage-action { align-self: flex-start; margin-top: 1rem; }
 #output-feedback:not(:empty) { margin-top: .85rem; }
 #generation-feedback[data-state="busy"],
 #generation-feedback[data-state="complete"],

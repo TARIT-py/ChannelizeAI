@@ -223,6 +223,7 @@ test('cloud HTTP boundary protects the workspace and supports PKCE account flows
   let ready = true;
   let disconnect = false;
   const reservations = new Set();
+  const reservedStages = [];
   const releases = [];
   const provider = createServer(async (request, response) => {
     const url = new URL(request.url, origin);
@@ -268,6 +269,7 @@ test('cloud HTTP boundary protects the workspace and supports PKCE account flows
     }
     if (url.pathname === '/rest/v1/rpc/reserve_generation' && emails.has(token) && !revoked.has(token)) {
       reservations.add(data.request_id);
+      reservedStages.push(data.stage_name);
       return send(200, 'allowed');
     }
     if (url.pathname === '/rest/v1/rpc/finish_generation' && emails.has(token) && !revoked.has(token)) {
@@ -391,6 +393,23 @@ test('cloud HTTP boundary protects the workspace and supports PKCE account flows
   assert.equal(failedGeneration.status, 503);
   assert.equal(reservations.size, 0);
   assert.deepEqual(releases, [false]);
+  const failedReview = await request('/api/review', { cookie: alice, body: {
+    topic: 'Fixture review', tone: 'Professional', wordCount: 500,
+    researchBrief: {
+      overview: 'Research overview', suppliedFindings: [], keyConcepts: [], arguments: [],
+      supportingInformation: [], researchGaps: [], suggestedSources: [],
+    },
+    outline: {
+      title: 'Title', introduction: 'Introduction', conclusion: 'Conclusion',
+      sections: ['Background', 'Guidance'].map((heading) => ({ heading, keyPoints: ['Example'], subheadings: [] })),
+    },
+    markdown: '# Title\n\n## Background\n\nExample\n\n## Guidance\n\nConclusion',
+  } });
+  assert.equal(failedReview.status, 503);
+  assert.equal((await failedReview.json()).code, 'GEMINI_NOT_CONFIGURED');
+  assert.deepEqual(reservedStages, ['research', 'generate']);
+  assert.equal(reservations.size, 0);
+  assert.deepEqual(releases, [false, false]);
   const update = { cookie: alice, method: 'PATCH', body: { version: 1, project: { topic: 'Edited draft', markdown: '# Edited' } } };
   assert.equal((await (await request('/api/projects/' + project, update)).json()).project.version, 2);
   update.body.version = 3;

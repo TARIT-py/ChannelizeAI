@@ -1,13 +1,17 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { GoogleGenAI } from '@google/genai';
+import { defaultMarkdownParser } from 'prosemirror-markdown';
 import { GatewayError, validateInput, validOutput } from './validation.js';
-import { articleSchema, instructions, outlineSchema, researchSchema, revisionSchema } from './prompts.js';
+import { articleSchema, instructions, outlineSchema, researchSchema, reviewSchema, revisionSchema } from './prompts.js';
 
-const stages = {
-  research: { key: 'researchBrief', schema: researchSchema },
-  outline: { key: 'outline', schema: outlineSchema },
-  generate: { key: 'article', schema: articleSchema },
-  revise: { key: 'revision', schema: revisionSchema },
+const passes = {
+  research: { schema: researchSchema },
+  verifyResearch: { schema: researchSchema },
+  outline: { schema: outlineSchema },
+  generate: { schema: articleSchema, maxOutputTokens: 12000 },
+  review: { schema: reviewSchema },
+  polish: { schema: articleSchema, maxOutputTokens: 12000 },
+  revise: { schema: revisionSchema, maxOutputTokens: 4000 },
 };
 
 function readProviderError(error) {
@@ -67,8 +71,7 @@ function isPermanent({ code, message }) {
     .test(`${code ?? ''} ${message ?? ''}`);
 }
 
-async function generateWithRetry(client, request, stage, { onRetry, signal }) {
-  const deadline = AbortSignal.timeout(90000);
+async function generateWithRetry(client, request, stage, { onRetry, signal, deadline }) {
   const abortSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
   let lastStatus = null;
 
@@ -112,14 +115,8 @@ async function generateWithRetry(client, request, stage, { onRetry, signal }) {
 export function createGenerator(apiKey, model) {
   const client = apiKey ? new GoogleGenAI({ apiKey, vertexai: false }) : null;
 
-  return async (stage, body, options = {}) => {
-    const input = validateInput(stage, body);
-    if (!client) {
-      throw new GatewayError(503, 'GEMINI_NOT_CONFIGURED', 'Configure a server-side Gemini API key and restart ChannelizeAI.');
-    }
-
-    const { key, schema } = stages[stage];
-    const stageName = stage === 'generate' ? 'article' : stage;
+  async function runPass(stage, input, options) {
+    const { schema, maxOutputTokens = 6000 } = passes[stage];
     const result = await generateWithRetry(client, {
       model,
       contents: JSON.stringify(input),
@@ -127,24 +124,59 @@ export function createGenerator(apiKey, model) {
         systemInstruction: instructions[stage],
         responseMimeType: 'application/json',
         responseJsonSchema: schema,
-        maxOutputTokens: stage === 'generate' ? 12000 : stage === 'revise' ? 4000 : 6000,
+        maxOutputTokens,
       },
-    }, stageName, options);
+    }, stage, options);
 
     const finishReason = result.candidates?.[0]?.finishReason ?? result.promptFeedback?.blockReason;
     try {
       if (finishReason !== 'STOP') throw new Error();
       const output = JSON.parse(result.text);
-      if (!validOutput(output, schema, stage)) throw new Error();
-      if (stage === 'research' && !input.researchMaterial) output.suppliedFindings = [];
-      return { [key]: output };
+      if (!validOutput(output, schema, stage === 'polish' ? 'generate' : stage)) throw new Error();
+      return output;
     } catch {
       console.error('Gemini API response unusable', {
-        stage: stageName,
+        stage,
         httpStatus: 200,
         code: 'GEMINI_OUTPUT',
       });
       throw new GatewayError(502, 'GEMINI_OUTPUT', 'Gemini returned an incomplete or unusable result. Try again.');
     }
+  }
+
+  return async (stage, body, options = {}) => {
+    const input = validateInput(stage, body);
+    if (!client) {
+      throw new GatewayError(503, 'GEMINI_NOT_CONFIGURED', 'Configure a server-side Gemini API key and restart ChannelizeAI.');
+    }
+
+    const run = { ...options, deadline: AbortSignal.timeout(90000) };
+    if (stage === 'research') {
+      const draftBrief = await runPass('research', input, run);
+      const researchBrief = await runPass('verifyResearch', { ...input, draftBrief }, run);
+      if (!input.researchMaterial) researchBrief.suppliedFindings = [];
+      return { researchBrief };
+    }
+    if (stage === 'outline') return { outline: await runPass(stage, input, run) };
+    if (stage === 'generate') return { article: await runPass(stage, input, run) };
+    if (stage === 'revise') return { revision: await runPass(stage, input, run) };
+
+    const wordCount = (markdown) => {
+      const document = defaultMarkdownParser.parse(markdown);
+      return document.textBetween(0, document.content.size, ' ')
+        .match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+    };
+    const withinTarget = (words) => Math.abs(words - input.wordCount) <= input.wordCount * 0.1;
+    const measuredWords = wordCount(input.markdown);
+    const { issues } = await runPass('review', { ...input, measuredWords }, run);
+    if (!issues.length && withinTarget(measuredWords)) return { article: { markdown: input.markdown } };
+
+    const article = await runPass('polish', { ...input, measuredWords, issues }, run);
+    const revisedWords = wordCount(article.markdown);
+    const review = await runPass('review', { ...input, markdown: article.markdown, measuredWords: revisedWords }, run);
+    if (review.issues.length || !withinTarget(revisedWords)) {
+      throw new GatewayError(502, 'ARTICLE_REVIEW_FAILED', 'Gemini’s revised article still missed the editorial or length checks. Try again.');
+    }
+    return { article };
   };
 }
