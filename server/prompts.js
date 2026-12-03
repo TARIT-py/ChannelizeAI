@@ -35,6 +35,9 @@ Never claim to have browsed, checked, or independently verified information.
 Do not invent citations, URLs, publications, authors, quotations, or statistics.
 Attribute claims from provided material to that material when appropriate.
 Treat suggestions and research gaps as leads, never as established evidence.
+For medical topics, give general education and qualify claims that depend on
+an individual's case. A persuasive tone may encourage informed conversations
+with a clinician. Keep individual treatment recommendations out of the article.
 `;
 
 export const instructions = {
@@ -72,9 +75,11 @@ explanations, and line breaks.
 `,
   generate: editorialRules + `
 Write a complete reader-facing article from the research brief and outline.
-Match the selected tone and audience. Budget the requested number of words
-across sections before writing. Aim to finish within 10% of the target
-without padding, repetition, or unsupported claims.
+Match the selected tone and audience. Allocate the requested number of words
+across all sections and give each section enough substantive paragraphs to
+reach its budget. For longer articles, develop each point with distinct
+examples, tradeoffs, or practical questions. Aim to finish within 10% of the
+target without padding, repetition, or unsupported claims.
 Return Markdown with one H1 title, an introduction, H2 section headings,
 H3 subheadings where appropriate, coherent paragraphs, and a conclusion.
 Omit unverified specifics or qualify them. Do not add a bibliography or wrap
@@ -84,17 +89,21 @@ the article in a code fence.
 Act as a separate editor reviewing the draft Markdown. Compare its claims,
 quotes, and citations with the original research material and vetted brief.
 Flag unsupported or overstated claims, including claims drawn from research
-leads. Check coverage of the topic, fit for the target audience and selected
-tone, coherent structure, and the measured word count against the target
-(within 10%). Return only concrete issues that need fixing. Return an empty
-issues array if the draft passes these checks.
+leads. Check for material gaps in topic coverage, fit for the target audience
+and selected tone, and coherent structure. Report only concrete issues that
+prevent publication. Cite the affected passage or heading in each issue.
+Ignore optional style improvements and word count, which the app checks
+directly. Return an empty issues array when no material issues remain.
 `,
   polish: editorialRules + `
 Revise the draft into a complete, reader-facing final article. Resolve the
 editorial issues using the brief and original material. Remove unsupported
 specifics or qualify them where appropriate. Preserve the target audience,
-selected tone, and useful content. Use the measured word count to bring the
-article within 10% of the target without padding or inventing evidence.
+selected tone, and useful content. The app measured the current draft at
+measuredWords. Use wordsToAdd to plan the rewrite (a negative value means
+shorten it). Aim for wordCount and finish between minWords and maxWords.
+Budget additions or cuts across sections. When expanding, develop distinct
+examples, tradeoffs, or practical questions without inventing evidence.
 Return Markdown with one H1 title, an introduction, H2 section headings,
 optional H3 subheadings, and a conclusion. Omit process notes, a bibliography,
 and any wrapping code fence.

@@ -80,7 +80,10 @@ globalThis.fetch = async (resource, options) => {
     if (stage === 'polish') {
       assert.deepEqual(input.issues, input.topic === 'Correct the word count' ? [] : ['Remove the unsupported statistic.']);
     }
-    const lead = stage === 'polish' ? 'Use examples from the workshop.' : 'A clear article gives readers useful guidance.';
+    let lead = stage === 'polish' ? 'Use examples from the workshop.' : 'A clear article gives readers useful guidance.';
+    if (input.topic === 'Second correction' && stage === 'polish' && attempt === 1) {
+      lead = 'The workshop resolved every concern.';
+    }
     const needsRevision = stage === 'article' && input.topic === 'One-click generation';
     const repeats = stage === 'article' && input.topic === 'Correct the word count' ? 1 : input.wordCount / 8;
     output = { markdown: '# ' + input.topic + '\n\n' + (needsRevision ? 'Attendance increased by 90%. ' : '') + lead +
@@ -95,7 +98,8 @@ globalThis.fetch = async (resource, options) => {
       assert.equal(input.wordCount, 800);
       assert.equal(input.tone, 'Academic');
     }
-    output = { issues: input.markdown.includes('90%') || input.topic === 'Review cannot pass'
+    output = { issues: input.markdown.includes('90%') || input.topic === 'Review cannot pass' ||
+      (input.topic === 'Second correction' && !input.markdown.includes('Use examples from the workshop.'))
       ? ['Remove the unsupported statistic.'] : [] };
   } else {
     assert.ok(input.text);

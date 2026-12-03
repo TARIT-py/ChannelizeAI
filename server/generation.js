@@ -65,10 +65,17 @@ function providerError({ status, code, message, reason }, timedOut) {
 
 const retryDelays = [2000, 4000, 8000];
 const retryableStatuses = new Set([429, 500, 502, 503, 504]);
+const maxArticleRevisions = 2;
 
 function isPermanent({ code, message }) {
   return /API_KEY_|API key not valid|INVALID_ARGUMENT|PERMISSION_DENIED|UNAUTHENTICATED|FAILED_PRECONDITION|BILLING_DISABLED/i
     .test(`${code ?? ''} ${message ?? ''}`);
+}
+
+function articleWordCount(markdown) {
+  const document = defaultMarkdownParser.parse(markdown);
+  return document.textBetween(0, document.content.size, ' ')
+    .match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
 }
 
 async function generateWithRetry(client, request, stage, { onRetry, signal, deadline }) {
@@ -161,22 +168,23 @@ export function createGenerator(apiKey, model) {
     if (stage === 'generate') return { article: await runPass(stage, input, run) };
     if (stage === 'revise') return { revision: await runPass(stage, input, run) };
 
-    const wordCount = (markdown) => {
-      const document = defaultMarkdownParser.parse(markdown);
-      return document.textBetween(0, document.content.size, ' ')
-        .match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
-    };
-    const withinTarget = (words) => Math.abs(words - input.wordCount) <= input.wordCount * 0.1;
-    const measuredWords = wordCount(input.markdown);
-    const { issues } = await runPass('review', { ...input, measuredWords }, run);
-    if (!issues.length && withinTarget(measuredWords)) return { article: { markdown: input.markdown } };
+    const minWords = Math.ceil(input.wordCount * 0.9);
+    const maxWords = Math.floor(input.wordCount * 1.1);
+    let article = { markdown: input.markdown };
+    for (let revision = 0; ; revision++) {
+      const measuredWords = articleWordCount(article.markdown);
+      const draft = { ...input, markdown: article.markdown, measuredWords };
+      const { issues } = await runPass('review', draft, run);
+      if (issues.length === 0 && measuredWords >= minWords && measuredWords <= maxWords) return { article };
 
-    const article = await runPass('polish', { ...input, measuredWords, issues }, run);
-    const revisedWords = wordCount(article.markdown);
-    const review = await runPass('review', { ...input, markdown: article.markdown, measuredWords: revisedWords }, run);
-    if (review.issues.length || !withinTarget(revisedWords)) {
-      throw new GatewayError(502, 'ARTICLE_REVIEW_FAILED', 'Gemini’s revised article still missed the editorial or length checks. Try again.');
+      console.info('Article review needs changes', {
+        revision, measuredWords, targetWords: input.wordCount, editorialIssues: issues.length,
+      });
+      if (revision === maxArticleRevisions) break;
+      article = await runPass('polish', {
+        ...draft, issues, minWords, maxWords, wordsToAdd: input.wordCount - measuredWords,
+      }, run);
     }
-    return { article };
+    throw new GatewayError(502, 'ARTICLE_REVIEW_FAILED', 'Gemini’s revised article still missed the editorial or length checks. Try again.');
   };
 }

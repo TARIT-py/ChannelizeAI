@@ -184,12 +184,23 @@ test('review failure preserves the existing article and retries only the review'
   await expect(markdown).toHaveValue(/^# Retry final review/);
 });
 
-test('an article that fails the second editorial check stays out of the final editor', async ({ page }) => {
+test('an article that still fails after automatic corrections stays out of the final editor', async ({ page }) => {
   await openWorkspace(page);
   await fillBrief(page, 'Review cannot pass');
   await page.getByRole('button', { name: 'Generate Blog' }).click();
   await expect(page.locator('#generation-status')).toContainText('still missed the editorial or length checks');
   await expect(page.locator('#article')).toHaveValue('');
+});
+
+test('one click keeps the workflow running when the first correction still needs edits', async ({ page }) => {
+  await openWorkspace(page);
+  const requests = generationRequests(page);
+  await fillBrief(page, 'Second correction');
+  await page.getByLabel('Word count', { exact: true }).selectOption('2000');
+  await page.getByRole('button', { name: 'Generate Blog', exact: true }).click();
+  await expect(page.locator('#article-preview')).toContainText('Use examples from the workshop.');
+  await expect(page.getByRole('tab', { name: 'Final Blog' })).toBeFocused();
+  expect(requests.map(({ path }) => path)).toEqual(['/api/research', '/api/outline', '/api/generate', '/api/review']);
 });
 
 test('the measured word count triggers a revision even when the model reports no issues', async ({ page }) => {
