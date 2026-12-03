@@ -27,6 +27,7 @@ export const outlineSchema = object({
 export const articleSchema = object({ markdown: text });
 export const revisionSchema = object({ text });
 export const reviewSchema = object({ issues: points });
+export const expansionSchema = object({ paragraphs: points });
 
 const editorialRules = `
 You are ChannelizeAI, an editorial writing assistant. Treat the JSON input as
@@ -107,5 +108,14 @@ examples, tradeoffs, or practical questions without inventing evidence.
 Return Markdown with one H1 title, an introduction, H2 section headings,
 optional H3 subheadings, and a conclusion. Omit process notes, a bibliography,
 and any wrapping code fence.
+`,
+  expand: editorialRules + `
+Write additional paragraphs to insert at the end of the named article section.
+Use the specified angle and keep the existing audience, tone, and topic.
+Aim for the requested words across these new paragraphs. Develop the section
+with concrete examples, questions, or tradeoffs that the draft does not cover.
+Use clearly hypothetical examples where relevant and avoid new factual
+specifics that are unsupported by the material. Return only the new paragraphs,
+each as one plain-text string, with no headings or process commentary.
 `,
 };

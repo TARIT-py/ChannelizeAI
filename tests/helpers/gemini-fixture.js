@@ -13,7 +13,8 @@ globalThis.fetch = async (resource, options) => {
   const input = JSON.parse(request.contents[0].parts[0].text);
   const schema = request.generationConfig.responseJsonSchema.properties;
   const stage = schema.overview ? (input.draftBrief ? 'verifyResearch' : 'research')
-    : schema.sections ? 'outline' : schema.issues ? 'review' : schema.markdown ? (input.issues ? 'polish' : 'article') : 'revision';
+    : schema.sections ? 'outline' : schema.issues ? 'review' : schema.paragraphs ? 'expand'
+      : schema.markdown ? (input.issues ? 'polish' : 'article') : 'revision';
   const key = JSON.stringify([input.topic, stage]);
   const attempt = (attempts.get(key) ?? 0) + 1;
   attempts.set(key, attempt);
@@ -85,10 +86,19 @@ globalThis.fetch = async (resource, options) => {
       lead = 'The workshop resolved every concern.';
     }
     const needsRevision = stage === 'article' && input.topic === 'One-click generation';
-    const repeats = stage === 'article' && input.topic === 'Correct the word count' ? 1 : input.wordCount / 8;
+    let repeats = input.wordCount / 8;
+    if (stage === 'article' && input.topic === 'Correct the word count') repeats = 1;
+    if (stage === 'article' && input.topic === 'Expand the long article') repeats = 100;
     output = { markdown: '# ' + input.topic + '\n\n' + (needsRevision ? 'Attendance increased by 90%. ' : '') + lead +
       '\n\n## Background\n\n' + 'Specific examples help readers compare approaches in practice. '.repeat(repeats) +
       '\n\n## Conclusion\n\nReflect on the practical examples.' };
+  } else if (stage === 'expand') {
+    assert.equal(input.sectionHeading, '## Background');
+    assert.ok(input.words >= 200 && input.words <= 400);
+    output = { paragraphs: [
+      `Consider ${input.angle}. ` +
+        'These examples help readers compare approaches in practice. '.repeat(Math.floor(input.words / 8)),
+    ] };
   } else if (stage === 'review') {
     assert.ok(input.measuredWords > 0);
     assert.ok(input.markdown.startsWith('# '));

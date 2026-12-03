@@ -2,7 +2,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { GoogleGenAI } from '@google/genai';
 import { defaultMarkdownParser } from 'prosemirror-markdown';
 import { GatewayError, validateInput, validOutput } from './validation.js';
-import { articleSchema, instructions, outlineSchema, researchSchema, reviewSchema, revisionSchema } from './prompts.js';
+import { articleSchema, expansionSchema, instructions, outlineSchema, researchSchema, reviewSchema, revisionSchema } from './prompts.js';
 
 const passes = {
   research: { schema: researchSchema },
@@ -11,6 +11,7 @@ const passes = {
   generate: { schema: articleSchema, maxOutputTokens: 12000 },
   review: { schema: reviewSchema },
   polish: { schema: articleSchema, maxOutputTokens: 12000 },
+  expand: { schema: expansionSchema },
   revise: { schema: revisionSchema, maxOutputTokens: 4000 },
 };
 
@@ -76,6 +77,12 @@ function articleWordCount(markdown) {
   const document = defaultMarkdownParser.parse(markdown);
   return document.textBetween(0, document.content.size, ' ')
     .match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+}
+
+function articleHeadings(markdown) {
+  return defaultMarkdownParser.tokenizer.parse(markdown, {})
+    .filter((token) => token.type === 'heading_open' && token.tag === 'h2' && token.level === 0)
+    .map((token) => token.map[0]);
 }
 
 async function generateWithRetry(client, request, stage, { onRetry, signal, deadline }) {
@@ -151,6 +158,26 @@ export function createGenerator(apiKey, model) {
     }
   }
 
+  async function expandArticle(draft, headings, wordsToAdd, run) {
+    const lines = draft.markdown.split(/\r?\n/);
+    const bodySections = headings.length - 1;
+    const angles = ['an illustrative scenario', 'practical questions', 'a tradeoff', 'preparing for the next step'];
+    const blocks = Math.min(angles.length, Math.ceil(wordsToAdd / 300));
+    const words = Math.ceil(wordsToAdd / blocks);
+    const additions = await Promise.all(angles.slice(0, blocks).map(async (angle, index) => {
+      const section = Math.floor(index * bodySections / blocks);
+      const { paragraphs } = await runPass('expand', {
+        ...draft, sectionHeading: lines[headings[section]], angle, words,
+      }, run);
+      return { line: headings[section + 1], paragraphs };
+    }));
+
+    for (const { line, paragraphs } of additions.reverse()) {
+      lines.splice(line, 0, '', paragraphs.join('\n\n'), '');
+    }
+    return { markdown: lines.join('\n') };
+  }
+
   return async (stage, body, options = {}) => {
     const input = validateInput(stage, body);
     if (!client) {
@@ -181,9 +208,12 @@ export function createGenerator(apiKey, model) {
         revision, measuredWords, targetWords: input.wordCount, editorialIssues: issues.length,
       });
       if (revision === maxArticleRevisions) break;
-      article = await runPass('polish', {
-        ...draft, issues, minWords, maxWords, wordsToAdd: input.wordCount - measuredWords,
-      }, run);
+      const wordsToAdd = input.wordCount - measuredWords;
+      const headings = input.wordCount >= 1500 && wordsToAdd >= 400 && issues.length === 0
+        ? articleHeadings(article.markdown) : [];
+      article = headings.length >= 2
+        ? await expandArticle(draft, headings, wordsToAdd, run)
+        : await runPass('polish', { ...draft, issues, minWords, maxWords, wordsToAdd }, run);
     }
     throw new GatewayError(502, 'ARTICLE_REVIEW_FAILED', 'Gemini’s revised article still missed the editorial or length checks. Try again.');
   };

@@ -212,3 +212,13 @@ test('the measured word count triggers a revision even when the model reports no
   await expect(page.locator('#article-word-count')).toHaveText(/^5\d{2} \/ 500 words$/);
   await expect(page.locator('#article-length-note')).toBeHidden();
 });
+
+test('a substantially short long draft gets section additions and opens as a reviewed blog', async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByLabel('Blog topic').fill('Expand the long article');
+  await page.getByLabel('Word count', { exact: true }).selectOption('2000');
+  await page.getByRole('button', { name: 'Generate Blog', exact: true }).click();
+  await expect(page.locator('#article-preview')).toContainText('Consider an illustrative scenario.');
+  await expect(page.locator('#article-preview')).toContainText('Consider a tradeoff.');
+  await expect(page.locator('#article-length-note')).toBeHidden();
+});
