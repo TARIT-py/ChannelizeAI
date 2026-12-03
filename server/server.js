@@ -115,6 +115,7 @@ for (const [stage, paths] of Object.entries({
   research: ['/research', '/research-brief'],
   outline: ['/outline'],
   generate: ['/generate', '/article'],
+  review: ['/review'],
   revise: ['/revise'],
 })) {
   api.post(paths, json, async (request, response) => {
@@ -139,7 +140,7 @@ for (const [stage, paths] of Object.entries({
     let finish;
     let succeeded = false;
     try {
-      if (cloud) finish = await reserveGeneration(cloud, request.user, stage);
+      if (cloud) finish = await reserveGeneration(cloud, request.user, stage === 'review' ? 'generate' : stage);
       const result = await generate(stage, request.body, {
         signal: controller.signal,
         onRetry: progress ? (retry) => sendEvent({ type: 'retry', ...retry }) : undefined,

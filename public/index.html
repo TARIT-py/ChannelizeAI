@@ -15,7 +15,7 @@
   <div class="layout">
     <aside class="sidebar">
       <div class="sidebar-header">
-        <div class="brand" role="img" aria-label="ChannelizeAI"><span class="brand-mark" aria-hidden="true">C</span><span class="brand-name" aria-hidden="true">Channelize<span>AI</span></span></div>
+        <div class="brand" role="img" aria-label="ChannelizeAI"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name" aria-hidden="true">ChannelizeAI</span></div>
         <button class="menu-toggle button secondary" type="button" aria-controls="navigation" aria-expanded="false">Menu</button>
       </div>
       <nav id="navigation" aria-label="Workspace">
@@ -81,82 +81,82 @@
               <textarea id="research" name="researchMaterial" maxlength="32000" rows="4" placeholder="Paste notes, excerpts, or source links"></textarea>
             </div>
             <div class="brief-actions">
-              <button class="button primary research-only" id="research-only" type="submit">
-                <span class="spinner" aria-hidden="true" hidden></span>
-                <span>Generate Research Brief</span>
-              </button>
-              <button class="button secondary generate" id="generate" type="submit">
-                <span class="spinner" aria-hidden="true" hidden></span>
-                <span>Generate Blog</span>
-              </button>
+              <button class="button primary" id="generate" type="submit">Generate Blog</button>
             </div>
             <div id="generation-feedback">
-              <p id="generation-status" class="feedback" role="status">Review each stage, or generate the full blog in one pass.</p>
-              <button class="button secondary stage-action" id="retry-generation" type="button" hidden>
-                <span class="spinner" aria-hidden="true" hidden></span>
-                <span id="retry-generation-label">Retry Generation</span>
-              </button>
+              <p id="generation-status" class="feedback" role="status">Gemini researches, outlines, writes, and reviews the blog in one run.</p>
+              <span class="generation-check" aria-hidden="true"></span>
             </div>
           </form>
         </section>
 
-        <section class="card output-card" aria-labelledby="output-heading">
+        <section class="card output-card" aria-label="Project output">
+          <section class="generation-view" id="generation-view" aria-labelledby="generation-heading" hidden>
+            <div class="generation-brand">
+              <span class="brand-mark" aria-hidden="true"></span>
+              <span class="brand-name">ChannelizeAI</span>
+            </div>
+            <h2 id="generation-heading" tabindex="-1">Creating your project</h2>
+            <p class="generation-topic" id="generation-topic"></p>
+            <div id="generation-steps"></div>
+            <div id="generation-detail"></div>
+            <div class="generation-actions">
+              <button class="button secondary" id="cancel-generation" type="button">Cancel generation</button>
+              <button class="button primary" id="retry-generation" type="button" hidden>Retry generation</button>
+            </div>
+          </section>
           <header class="card-header">
             <h2 id="output-heading">Output workspace</h2>
-            <ol class="workflow" aria-label="Generation progress">
+            <ol class="workflow" id="workflow" aria-label="Generation progress">
               <li id="research-stage" data-state="pending">
+                <span class="step-track" aria-hidden="true"></span>
                 <span class="step-marker" aria-hidden="true"></span>
-                <span class="step-label">Research</span>
+                <span class="step-label">Research brief</span>
                 <span class="step-state">Pending</span>
               </li>
               <li id="outline-stage" data-state="pending">
+                <span class="step-track" aria-hidden="true"></span>
                 <span class="step-marker" aria-hidden="true"></span>
-                <span class="step-label">Outline</span>
+                <span class="step-label">Article outline</span>
                 <span class="step-state">Pending</span>
               </li>
               <li id="writing-stage" data-state="pending">
+                <span class="step-track" aria-hidden="true"></span>
                 <span class="step-marker" aria-hidden="true"></span>
-                <span class="step-label">Writing</span>
+                <span class="step-label">Draft article</span>
                 <span class="step-state">Pending</span>
               </li>
-              <li id="draft-stage" data-state="pending">
+              <li id="review-stage" data-state="pending">
+                <span class="step-track" aria-hidden="true"></span>
                 <span class="step-marker" aria-hidden="true"></span>
-                <span class="step-label">Final Draft</span>
+                <span class="step-label">Final blog</span>
                 <span class="step-state">Pending</span>
               </li>
             </ol>
             <div id="output-feedback"></div>
           </header>
           <div class="tabs" role="tablist" aria-label="Blog outputs">
-            <button type="button" role="tab" id="brief-tab" aria-controls="brief-panel" aria-selected="true">Research Brief</button>
+            <button type="button" role="tab" id="final-tab" aria-controls="final-panel" aria-selected="true">Final Blog</button>
+            <button type="button" role="tab" id="brief-tab" aria-controls="brief-panel" aria-selected="false" tabindex="-1">Research Brief</button>
             <button type="button" role="tab" id="outline-tab" aria-controls="outline-panel" aria-selected="false" tabindex="-1">Blog Outline</button>
-            <button type="button" role="tab" id="final-tab" aria-controls="final-panel" aria-selected="false" tabindex="-1">Final Blog</button>
           </div>
-          <section class="output-panel" id="brief-panel" role="tabpanel" aria-labelledby="brief-tab" tabindex="0">
+          <section class="output-panel" id="brief-panel" role="tabpanel" aria-labelledby="brief-tab" tabindex="0" hidden>
             <div class="empty output-empty" id="brief-empty">
               <div class="stage-art research-art" aria-hidden="true"><span></span></div>
               <h3>No research brief yet</h3>
-              <p>Add a topic and generate a brief to review.</p>
+              <p>The research brief appears after Gemini checks the supplied material and research leads.</p>
             </div>
             <div class="generated-content research-review" id="brief-content" hidden></div>
-            <button class="button primary stage-action" type="button" id="approve-brief" hidden>
-              <span class="spinner" aria-hidden="true" hidden></span>
-              <span>Approve Brief &amp; Generate Outline</span>
-            </button>
           </section>
           <section class="output-panel" id="outline-panel" role="tabpanel" aria-labelledby="outline-tab" tabindex="0" hidden>
             <div class="empty output-empty" id="outline-empty">
               <div class="stage-art outline-art" aria-hidden="true"><span></span></div>
               <h3>No blog outline yet</h3>
-              <p>Review and approve the research brief to create an outline.</p>
+              <p>Gemini creates the outline from the research brief.</p>
             </div>
             <div class="generated-content outline-review" id="outline-content" hidden></div>
-            <button class="button primary stage-action" type="button" id="approve-outline" hidden>
-              <span class="spinner" aria-hidden="true" hidden></span>
-              <span>Approve Outline &amp; Generate Blog</span>
-            </button>
           </section>
-          <section class="output-panel editor" id="final-panel" role="tabpanel" aria-labelledby="final-tab" hidden>
+          <section class="output-panel editor" id="final-panel" role="tabpanel" aria-labelledby="final-tab">
             <header class="document-header">
               <h3>Article</h3>
               <div class="document-meta" aria-label="Document information">

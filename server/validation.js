@@ -1,4 +1,4 @@
-import { outlineSchema, researchSchema } from './prompts.js';
+import { articleSchema, outlineSchema, researchSchema } from './prompts.js';
 
 export class GatewayError extends Error {
   constructor(status, code, message) {
@@ -30,6 +30,10 @@ function validOutline(outline) {
 export function validOutput(value, schema, stage) {
   if (stage === 'outline') return validOutline(value);
   if (stage === 'revise') return matches(value, schema, 8000) && !/[\r\n]/.test(value.text);
+  if (stage === 'expand') {
+    return matches(value, schema, 4000) && value.paragraphs.length > 0 &&
+      value.paragraphs.every((paragraph) => !/[\r\n]/.test(paragraph));
+  }
   if (stage === 'generate') {
     return matches(value, schema, 36000) && /^#\s+\S/.test(value.markdown.trim()) &&
       (value.markdown.match(/^##\s+\S/gm)?.length ?? 0) >= 2;
@@ -78,5 +82,8 @@ export function validateInput(stage, body) {
   if (!validOutline(body.outline)) invalid('Provide a valid approved outline.');
   if (!tones.includes(body.tone)) invalid('Select a supported writing tone.');
   if (!wordCounts.includes(body.wordCount)) invalid('Select a supported numeric word count.');
-  return { ...input, researchBrief: body.researchBrief, outline: body.outline, tone: body.tone, wordCount: body.wordCount };
+  const articleInput = { ...input, researchBrief: body.researchBrief, outline: body.outline, tone: body.tone, wordCount: body.wordCount };
+  if (stage !== 'review') return articleInput;
+  if (!validOutput({ markdown: body.markdown }, articleSchema, 'generate')) invalid('Provide a valid draft article.');
+  return { ...articleInput, researchMaterial: readText(body, 'researchMaterial', 32000), markdown: body.markdown };
 }
