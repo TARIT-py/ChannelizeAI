@@ -137,11 +137,12 @@ test('hosted environments send only the selected URL and key when both sets are 
     SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture' }));
 });
 
-test('Railway startup fails before listening when the project URL or assigned port is invalid', () => {
+test('Railway startup rejects invalid project URLs, missing ports and missing provider settings', () => {
   const dashboard = 'https://supabase.com/dashboard/project/private-fixture';
   const settings = [
     [{ PORT: '4318', SUPABASE_PRODUCTION_URL: dashboard }, /SUPABASE_PRODUCTION_URL must be the Project URL/],
     [{}, /Railway requires an assigned PORT/],
+    [{ PORT: '3499', GEMINI_API_KEY: '' }, /Hosted mode requires GEMINI_API_KEY/],
   ];
   for (const [overrides, message] of settings) {
     const child = spawnSync(process.execPath, ['server/server.js'], {

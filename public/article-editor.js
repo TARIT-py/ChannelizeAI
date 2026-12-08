@@ -309,7 +309,9 @@ export function createArticleEditor(source) {
       target.replaceChildren(serializer.serializeFragment(parseSource().content));
     },
     wordCount() {
-      return plainText(parseSource()).match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+      const document = parseSource();
+      const text = document.textBetween(0, document.content.size, ' ', (leaf) => leaf.type === nodes.hard_break ? ' ' : '');
+      return text.match(/[\p{L}\p{N}]+(?:['’\-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
     },
     setReadOnly(value) {
       readOnly = value;
