@@ -88,7 +88,6 @@ async function generateWithRetry(client, request, stage, { onRetry, signal, dead
   const abortSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
   let lastStatus = null;
   let activeModel = request.model;
-  let consecutiveUnavailable = 0;
 
   try {
     for (let attempt = 0; ; attempt++) {
@@ -128,8 +127,7 @@ async function generateWithRetry(client, request, stage, { onRetry, signal, dead
         const delayMs = Math.max(backoff, retryAfter, diagnostic.retryDelayMs);
         if (performance.now() + delayMs >= deadlineAt) throw providerError(diagnostic);
 
-        consecutiveUnavailable = lastStatus === 503 ? consecutiveUnavailable + 1 : 0;
-        if (consecutiveUnavailable === 2 && activeModel.replace(/^models\//, '') === defaultGeminiModel) {
+        if (lastStatus === 503 && activeModel.replace(/^models\//, '') === defaultGeminiModel) {
           activeModel = fallbackModel;
           console.warn('Gemini model fallback scheduled', { stage, fallbackModel });
         }
@@ -166,12 +164,12 @@ export function createGenerator(apiKey, configuredModel = defaultGeminiModel) {
   async function requestPass(stage, input, pass, options) {
     const { schema, systemInstruction, maxOutputTokens } = pass;
     const { response, model } = await generateWithRetry(client, {
-      model: pass.model ?? configuredModel,
+      model: options.geminiModel ?? configuredModel,
       contents: JSON.stringify(input),
       config: { systemInstruction, responseMimeType: 'application/json', responseJsonSchema: schema, maxOutputTokens },
     }, stage, options);
-    // Reuse a successful fallback model if this pass needs an output retry.
-    pass.model = model;
+    // Keep a working fallback for the remaining passes within the same stage deadline.
+    options.geminiModel = model;
     const finishReason = response?.candidates?.[0]?.finishReason;
     const blockReason = response?.promptFeedback?.blockReason;
     const usage = response?.usageMetadata;

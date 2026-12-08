@@ -39,6 +39,46 @@ test('Gemini honors HTTP Retry-After and RetryInfo beyond the stage deadline', a
   }
 });
 
+test('Gemini switches after one 503 and keeps the fallback through a length correction and re-review', async (t) => {
+  const markdown = '# Student feedback\n\nChoose a useful example.\n\n## Practice\n\n' +
+    'practice '.repeat(872).trim() + '\n\n## Conclusion\n\nTry it today.';
+  const models = [];
+  const stages = [];
+  t.mock.method(globalThis, 'fetch', async (url, { body }) => {
+    const model = new URL(url).pathname.split('/').at(-1).split(':')[0];
+    models.push(model);
+    const input = JSON.parse(JSON.parse(body).contents[0].parts[0].text);
+    const stage = input.additions ? 'expand' : 'review';
+    stages.push(stage);
+    if (models.length === 1) {
+      return Response.json({ error: { code: 503, status: 'UNAVAILABLE' } }, { status: 503 });
+    }
+    const output = stage === 'expand'
+      ? { sections: [{ paragraphs: ['example '.repeat(115).trim()] }] }
+      : { verdict: 'pass', issues: [] };
+    return Response.json({ candidates: [{ finishReason: 'STOP',
+      content: { parts: [{ text: JSON.stringify(output) }] } }] });
+  });
+  const result = await createGenerator('fixture-only-key')('review', {
+    topic: 'Student feedback', tone: 'Persuasive', wordCount: 1000, markdown,
+    researchBrief: {
+      overview: 'How to give feedback.', suppliedFindings: [], keyConcepts: [], arguments: [],
+      supportingInformation: [], researchGaps: [], suggestedSources: [],
+    },
+    outline: {
+      title: 'Student feedback', introduction: 'Introduce the problem.', conclusion: 'Encourage practice.',
+      sections: [
+        { heading: 'Practice', keyPoints: ['Choose an example.'], subheadings: [] },
+        { heading: 'Conclusion', keyPoints: ['Try the approach.'], subheadings: [] },
+      ],
+    },
+  });
+  assert.deepEqual(stages, ['review', 'review', 'expand', 'review']);
+  assert.deepEqual(models, [defaultGeminiModel, ...Array(3).fill('gemini-3.1-flash-lite')]);
+  assert.ok(result.article.markdown.includes('example '.repeat(115).trim()));
+  assert.ok(result.article.markdown.includes('practice '.repeat(872).trim()));
+});
+
 test('the Gemini stage deadline aborts the upstream response body', async (t) => {
   const realTimeout = AbortSignal.timeout.bind(AbortSignal);
   t.mock.method(AbortSignal, 'timeout', (ms) => realTimeout(ms === 90000 ? 30 : ms));
