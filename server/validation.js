@@ -31,8 +31,9 @@ export function validOutput(value, schema, stage) {
   if (stage === 'outline') return validOutline(value);
   if (stage === 'revise') return matches(value, schema, 8000) && !/[\r\n]/.test(value.text);
   if (stage === 'expand') {
-    return matches(value, schema, 4000) && value.paragraphs.length > 0 &&
-      value.paragraphs.every((paragraph) => !/[\r\n]/.test(paragraph));
+    return matches(value, schema, 4000) && value.sections.length > 0 &&
+      value.sections.every(({ paragraphs }) => paragraphs.length > 0 &&
+        paragraphs.every((paragraph) => !/[\r\n]/.test(paragraph)));
   }
   if (stage === 'generate') {
     return matches(value, schema, 36000) && /^#\s+\S/.test(value.markdown.trim()) &&

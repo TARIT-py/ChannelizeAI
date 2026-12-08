@@ -4,7 +4,7 @@ import test from 'node:test';
 
 test('hosted acceptance uses two accounts and reopens a project in a second session', {
   skip: process.env.DRAFTFORGE_RUN_CLOUD_LIVE !== '1' && 'Requires a configured staging service and verified accounts.',
-  timeout: 440000,
+  timeout: 575000,
 }, async (t) => {
   const env = process.env;
   const base = new URL(env.DRAFTFORGE_CLOUD_URL);
@@ -52,8 +52,10 @@ test('hosted acceptance uses two accounts and reopens a project in a second sess
   const researchMaterial = 'Workshop notes: participants compared written and oral feedback.';
   const { researchBrief } = await json(await first('/api/research', 'POST', { ...context, researchMaterial }));
   const { outline } = await json(await first('/api/outline', 'POST', { ...context, researchBrief }));
-  const { article } = await json(await first('/api/generate', 'POST', {
-    ...context, researchBrief, outline, tone: 'Informative', wordCount: 500,
+  const input = { ...context, researchBrief, outline, tone: 'Informative', wordCount: 500 };
+  const { article: draft } = await json(await first('/api/generate', 'POST', input));
+  const { article } = await json(await first('/api/review', 'POST', {
+    ...input, researchMaterial, markdown: draft.markdown,
   }));
   assert.match(article.markdown, /^# /m);
   const saved = { ...context, researchMaterial, researchBrief, outline, markdown: article.markdown + '\n\nAcceptance edit.',

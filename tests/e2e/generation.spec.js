@@ -6,6 +6,7 @@ test('provider fault responses normalize without exposing the configured key', a
     ['QA invalid provider key', 503, 'GEMINI_CREDENTIALS'],
     ['QA invalid provider model', 503, 'GEMINI_MODEL'],
     ['QA empty provider response', 502, 'GEMINI_OUTPUT'],
+    ['QA malformed provider envelope', 502, 'GEMINI_OUTPUT'],
     ['QA malformed provider output', 502, 'GEMINI_OUTPUT'],
     ['QA wrong provider schema', 502, 'GEMINI_OUTPUT'],
   ]) {
@@ -157,7 +158,7 @@ test('provider retries stay within one stage request', async ({ page }, testInfo
   const topic = 'Temporary outage ' + testInfo.project.name + ' ' + testInfo.repeatEachIndex + ' ' + testInfo.retry;
   await fillBrief(page, topic);
   await page.getByRole('button', { name: 'Generate Blog' }).click();
-  await expect(page.locator('#generation-status')).toContainText(/rate limit reached.*Retry 1 of 3/);
+  await expect(page.locator('#generation-status')).toContainText(/rate limit reached.*Retry 1 of 3 in about 3 seconds/);
   await expect(page.locator('#generation-status')).toContainText(/temporarily unavailable.*Retry 2 of 3/);
   await expect(page.locator('#article-preview h1')).toHaveText(topic, { timeout: 10000 });
   expect(requests.map(({ path }) => path)).toEqual(['/api/research', '/api/outline', '/api/generate', '/api/review']);
@@ -188,7 +189,19 @@ test('an article that still fails after automatic corrections stays out of the f
   await openWorkspace(page);
   await fillBrief(page, 'Review cannot pass');
   await page.getByRole('button', { name: 'Generate Blog' }).click();
-  await expect(page.locator('#generation-status')).toContainText('still missed the editorial or length checks');
+  await expect(page.locator('#generation-status')).toContainText('still has unresolved editorial issues');
+  await expect(page.locator('#article')).toHaveValue('');
+});
+
+test('final review reports the measured length when corrections remain too short', async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByLabel('Blog topic').fill('Check length feedback');
+  await page.getByLabel('Word count', { exact: true }).selectOption('500');
+  await page.getByRole('button', { name: 'Generate Blog' }).click();
+  await expect(page.locator('#generation-status')).toHaveText(
+    /Final review failed\. The revised draft has \d+ words\. The accepted range is 450–550\./,
+  );
+  await expect(page.getByRole('button', { name: 'Retry final review' })).toBeVisible();
   await expect(page.locator('#article')).toHaveValue('');
 });
 
@@ -213,6 +226,16 @@ test('the measured word count triggers a revision even when the model reports no
   await expect(page.locator('#article-length-note')).toBeHidden();
 });
 
+test('final review and the editor count words across Markdown hard breaks', async ({ page }) => {
+  await openWorkspace(page);
+  await fillBrief(page, 'Markdown word count');
+  await page.getByLabel('Word count', { exact: true }).selectOption('500');
+  await page.getByRole('button', { name: 'Generate Blog', exact: true }).click();
+  await expect(page.locator('#article-preview h1')).toHaveText('Markdown word count');
+  await expect(page.locator('#article-word-count')).toHaveText('451 / 500 words');
+  await expect(page.locator('#article-length-note')).toBeHidden();
+});
+
 test('a substantially short long draft gets section additions and opens as a reviewed blog', async ({ page }) => {
   await openWorkspace(page);
   await page.getByLabel('Blog topic').fill('Expand the long article');
@@ -220,5 +243,16 @@ test('a substantially short long draft gets section additions and opens as a rev
   await page.getByRole('button', { name: 'Generate Blog', exact: true }).click();
   await expect(page.locator('#article-preview')).toContainText('Consider an illustrative scenario.');
   await expect(page.locator('#article-preview')).toContainText('Consider a tradeoff.');
+  await expect(page.locator('#article-length-note')).toBeHidden();
+});
+
+test('final review completes a short academic article after temporary provider outages during expansion', async ({ page }) => {
+  await openWorkspace(page);
+  await page.getByLabel('Blog topic').fill('Understanding AI in healthcare');
+  await page.getByLabel('Target audience').fill('Cardiologists');
+  await page.getByLabel('Writing tone').selectOption('Academic');
+  await page.getByLabel('Word count', { exact: true }).selectOption('1500');
+  await page.getByRole('button', { name: 'Generate Blog' }).click();
+  await expect(page.locator('#article-preview')).toContainText('Consider an illustrative scenario.', { timeout: 15000 });
   await expect(page.locator('#article-length-note')).toBeHidden();
 });

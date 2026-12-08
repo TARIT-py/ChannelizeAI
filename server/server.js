@@ -30,14 +30,12 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 const app = express();
 const api = express.Router();
 const geminiKey = process.env.GEMINI_API_KEY?.trim();
+const geminiModel = process.env.GEMINI_MODEL?.trim() || undefined;
 if (hosted && !geminiKey) {
-  console.error('Production requires GEMINI_API_KEY.');
+  console.error('Hosted mode requires GEMINI_API_KEY.');
   process.exit(1);
 }
-const generate = createGenerator(
-  geminiKey,
-  process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite',
-);
+const generate = createGenerator(geminiKey, geminiModel);
 
 app.disable('x-powered-by');
 
